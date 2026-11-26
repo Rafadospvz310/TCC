@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 
 class Fornecedor(models.Model):
     nome = models.CharField(max_length=255)
@@ -9,7 +10,13 @@ class Fornecedor(models.Model):
 
     class Meta:
         db_table = 'fornecedores'
-
+        constraints = [
+            models.UniqueConstraint(
+                fields=['CNPJ'],
+                condition=~Q(CNPJ='') & Q(CNPJ__isnull=False),
+                name='unique_fornecedor_cnpj_preenchido',
+            )
+        ]
     def __str__(self):
         return self.nome
 

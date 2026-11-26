@@ -1,3 +1,4 @@
+import re
 from django import forms
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
@@ -61,6 +62,14 @@ class FornecedorCadastro(forms.ModelForm):
 
         if CNPJ_limpo != cnpj_calculado:
             raise ValidationError("CNPJ inválido. Os dígitos verificadores não conferem com a Receita Federal.")
+
+        # Verifica duplicidade (comparando tanto o número limpo quanto eventual pontuação antiga no banco)
+        qs = Fornecedor.objects.filter(CNPJ=CNPJ_limpo)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+
+        if qs.exists():
+            raise ValidationError("Já existe um fornecedor cadastrado com este CNPJ.")
 
         return CNPJ_limpo
 
