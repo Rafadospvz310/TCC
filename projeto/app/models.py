@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 
 class Fornecedor(models.Model):
     nome = models.CharField(max_length=255)
@@ -9,7 +10,13 @@ class Fornecedor(models.Model):
 
     class Meta:
         db_table = 'fornecedores'
-
+        constraints = [
+            models.UniqueConstraint(
+                fields=['CNPJ'],
+                condition=~Q(CNPJ='') & Q(CNPJ__isnull=False),
+                name='unique_fornecedor_cnpj_preenchido',
+            )
+        ]
     def __str__(self):
         return self.nome
 
@@ -30,8 +37,6 @@ class Produto(models.Model):
     def __str__(self):
         return self.nome
 
-
-# Se o seu forms.py importa estes outros modelos, declare-os aqui para evitar novos erros de importação:
 class Categoria(models.Model):
     nome = models.CharField(max_length=100)
 
@@ -49,9 +54,8 @@ class Cliente(models.Model):
         db_table = 'clientes'
 
 
-from django.conf import settings  # Certifique-se de que esta importação está no topo do models.py
+from django.conf import settings
 
-# ... (outros modelos)
 
 class Venda(models.Model):
     data_venda = models.DateTimeField(auto_now_add=True)
@@ -67,7 +71,22 @@ class ItemVenda(models.Model):
     venda = models.ForeignKey(Venda, on_delete=models.CASCADE, related_name='itens')
     produto = models.ForeignKey(Produto, on_delete=models.CASCADE)
     quantidade = models.IntegerField(default=1)
-    preco_unitario = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)  # Adicionado para guardar o preço no momento da venda
+    preco_unitario = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
 
     class Meta:
         db_table = 'itens_venda'
+        # REMOVA a linha de ordering daqui!
+
+
+class AgendamentoPedido(models.Model):
+    fornecedor = models.ForeignKey(Fornecedor, on_delete=models.CASCADE, related_name='agendamentos')
+    data_agendamento = models.DateField()
+    horario = models.TimeField()
+    observacoes = models.TextField(blank=True, null=True)
+
+    class Meta:
+        db_table = 'agendamentos_pedidos'
+        ordering = ['data_agendamento', 'horario']  # O ordering fica correto aqui na Agenda!
+
+    def __str__(self):
+        return f"{self.fornecedor.nome} - {self.data_agendamento} às {self.horario}"

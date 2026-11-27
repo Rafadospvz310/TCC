@@ -77,9 +77,15 @@ WSGI_APPLICATION = 'setup.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
+<<<<<<< HEAD
         'NAME': 'TCC 1',    
         'USER': '',
         'PASSWORD': 'Senha#123',
+=======
+        'NAME': 'mysql',    
+        'USER': 'root',
+        'PASSWORD': 'Senha123',
+>>>>>>> dbf2ff9b5624f1e8bfd54d3eed00475fffcecc56
         'HOST': '127.0.0.1',  
         'PORT': '3306',
         'OPTIONS': {
