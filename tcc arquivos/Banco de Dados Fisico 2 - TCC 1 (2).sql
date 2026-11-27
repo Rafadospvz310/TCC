@@ -155,3 +155,27 @@ CREATE TABLE convoca (
     CONSTRAINT FK_convoca_fornecedor FOREIGN KEY (fk_fornecedor_id_fornecedor)
         REFERENCES fornecedor (id_fornecedor) ON DELETE RESTRICT
 );
+
+DELIMITER $$
+
+CREATE TRIGGER trg_falta_item
+AFTER UPDATE ON produto
+FOR EACH ROW
+BEGIN
+IF NEW.estoque_atual <= NEW.estoque_minimo AND OLD.estoque_atual > NEW.estoque_minimo THEN
+INSERT INTO auditoria (
+data_hora,
+acao_realizada,
+dados_antes,
+dados_depois
+)
+VALUES (
+NOW(),
+CONCAT('FALTA DE ITEM - Produto: ', NEW.nome, ' (ID: ', NEW.id_produto, ')'),
+CONCAT('Estoque antes: ', OLD.estoque_atual),
+CONCAT('Estoque agora: ', NEW.estoque_atual)
+);
+END IF;
+END$$
+
+DELIMITER ;
