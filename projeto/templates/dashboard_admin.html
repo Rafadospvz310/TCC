@@ -27,7 +27,16 @@
                 <p style="color: var(--text-light); margin-top: 5px;">Olá, <strong>{{ nome_usuario|default:"Admin" }}</strong></p>
             </div>
         </header>
-
+        {% if messages %}
+            <div style="margin-bottom: 20px;">
+                {% for message in messages %}
+                    <div style="padding: 12px 16px; border-radius: 6px; color: white; font-weight: bold; margin-bottom: 8px;
+                                background-color: {% if message.tags == 'error' %}#ef4444{% else %}#3b82f6{% endif %};">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
         <section class="card">
             <h2>Controle de Orçamento (Setor de Compras)</h2>
             <div class="grid-3" style="margin-top: 20px;">
@@ -49,7 +58,7 @@
                 {% csrf_token %}
                 <div class="form-group" style="margin-bottom: 0; flex-grow: 1;">
                     <label>Novo Orçamento Mensal (R$)</label>
-                    <input type="number" name="novo_orcamento" step="0.01" value="{{ orcamento_definido }}" required>
+                    <input type="number" name="novo_orcamento" step="0.01" min="0" value="{{ orcamento_definido }}" required>
                 </div>
                 <button type="submit" class="btn btn-primary">Atualizar</button>
             </form>

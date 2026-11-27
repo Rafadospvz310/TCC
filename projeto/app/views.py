@@ -6,7 +6,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from .forms import UsuarioCadastroForm, FornecedorCadastro, ProdutoCadastro
 from .models import Fornecedor, Produto, Categoria, Cliente, Venda, ItemVenda, AgendamentoPedido
 
-
+from functools import wraps
 from django.db.models import Sum, F, Q
 from django.utils import timezone
 from datetime import datetime
@@ -20,6 +20,23 @@ from .forms import (
 from .models import Fornecedor, Produto, Categoria, Cliente, Venda, ItemVenda
 
 Usuario = get_user_model()
+
+
+def permissao_requerida(teste_func, mensagem="Você não tem permissão para acessar esta página.", redirecionar_para="app:dashboard"):
+    def decorator(view_func):
+        @wraps(view_func)
+        def _wrapped_view(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                messages.error(request, "Faça login para acessar esta página.")
+                return redirect("app:index")
+
+            if not teste_func(request.user):
+                messages.error(request, mensagem)
+                return redirect(redirecionar_para)
+
+            return view_func(request, *args, **kwargs)
+        return _wrapped_view
+    return decorator
 
 def acesso_estoque(user):
     return user.is_authenticated and (user.role == 'ESTOQUE' or user.role == 'ADMINISTRADOR')
@@ -112,6 +129,9 @@ def dashboard_admin_view(request):
     if request.method == 'POST' and 'novo_orcamento' in request.POST:
         try:
             novo_orcamento = float(request.POST.get('novo_orcamento', 0))
+            if novo_orcamento < 0:
+                messages.error(request, 'O orçamento mensal não pode ser negativo.')
+                return redirect('app:dashboard')
             request.session['orcamento_mensal'] = novo_orcamento
             messages.success(request, 'Orçamento mensal atualizado com sucesso!')
         except ValueError:
@@ -140,7 +160,7 @@ def dashboard_admin_view(request):
     return render(request, 'dashboard_admin.html', context)
 
 
-@user_passes_test(acesso_estoque)
+@permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def controle_estoque_view(request):
     busca = request.GET.get('busca', '').strip()
     
@@ -168,7 +188,7 @@ def controle_estoque_view(request):
     return render(request, 'estoque_controle.html', context)
 
 
-@user_passes_test(acesso_estoque)
+@permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def deletar_produto_view(request, produto_id):
     if request.method == 'POST':
         produto = get_object_or_404(Produto, id=produto_id)
@@ -178,7 +198,7 @@ def deletar_produto_view(request, produto_id):
     return redirect('app:controle')
 
 
-@user_passes_test(acesso_estoque)
+@permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def consultar_item_view(request, produto_id=None):
     produto = None
     codigo_interno = request.GET.get('codigo_interno', '').strip()
@@ -202,7 +222,7 @@ def consultar_item_view(request, produto_id=None):
     return render(request, 'estoque_item.html', context)
 
 
-@user_passes_test(acesso_estoque)
+@permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def detalhes_item_view(request, produto_id=None):
     produto = None
     codigo_interno = request.GET.get('codigo_interno', '').strip()
@@ -226,12 +246,12 @@ def detalhes_item_view(request, produto_id=None):
     return render(request, 'estoque_item.html', context)
 
 
-@user_passes_test(acesso_estoque)
+@permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def etiquetas_view(request):
     return redirect('app:gerar_etiquetas')
 
 
-@user_passes_test(acesso_estoque)
+@permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def gerar_etiquetas_view(request):
     todos_produtos = Produto.objects.all().order_by('-id')
 
@@ -270,7 +290,7 @@ def gerar_etiquetas_view(request):
     return render(request, 'estoque_etiquetas.html', context)
 
 
-@user_passes_test(acesso_vendas)
+@permissao_requerida(acesso_vendas, "Acesso restrito aos Vendedores.")
 def nova_venda_view(request):
     busca_produto = request.GET.get('busca_produto', '').strip()
     produto = None
@@ -292,7 +312,7 @@ def nova_venda_view(request):
     return render(request, 'vendas_vendedor.html', context)
 
 
-@user_passes_test(acesso_caixa)
+@permissao_requerida(acesso_caixa, "Acesso restrito ao Caixa (PDV).")
 def caixa_pdv_view(request):
     carrinho = request.session.get('carrinho', [])
     ultimo_item_nome = request.session.get('ultimo_item_nome', '---')
@@ -396,7 +416,7 @@ def caixa_pdv_view(request):
     return render(request, 'vendas_caixa.html', context)
 
 
-@user_passes_test(acesso_caixa)
+@permissao_requerida(acesso_caixa, "Acesso restrito aos relatórios do Caixa.")
 def relatorio_vendas_view(request):
     if request.method == 'POST':
         messages.success(request, 'Turno do caixa encerrado e relatório gerado com sucesso!')
@@ -441,7 +461,7 @@ def relatorio_vendas_view(request):
     return render(request, 'caixa_relatorio.html', context)
 
 
-@user_passes_test(acesso_compras)
+@permissao_requerida(acesso_compras, "Acesso restrito ao setor de Compras.")
 def painel_compras_view(request):
     if request.method == 'POST':
         if 'nome_produto' in request.POST:
