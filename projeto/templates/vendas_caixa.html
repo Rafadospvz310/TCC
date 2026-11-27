@@ -5,6 +5,56 @@
     <meta charset="UTF-8">
     <title>Caixa (PDV) - Logaritmo</title>
     <link rel="stylesheet" href="{% static 'style.css' %}">
+    <style>
+        .nf-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            padding: 16px;
+        }
+        .nf-modal-box {
+            background: #ffffff;
+            color: #0f172a;
+            width: 100%;
+            max-width: 560px;
+            border-radius: 10px;
+            padding: 24px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+        }
+        .nf-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .nf-full {
+            grid-column: 1 / -1;
+        }
+        .nf-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        @media print {
+            body > *:not(#area-nota-fiscal-print) {
+                display: none !important;
+            }
+            #area-nota-fiscal-print {
+                display: block !important;
+                position: static;
+                width: 100%;
+                font-family: monospace;
+                color: #000;
+                padding: 10px;
+            }
+        }
+    </style>
 </head>
 <body>
     <nav class="sidebar">
@@ -67,7 +117,7 @@
                             </form>
                         {% endif %}
                     </div>
-                    
+
                     <table style="width: 100%; border-collapse: collapse;">
                         <thead>
                             <tr style="text-align: left; border-bottom: 1px solid var(--border-color);">
@@ -104,7 +154,7 @@
                     <p style="color: var(--text-light); margin-bottom: 5px;">Total da Compra</p>
                     <div style="font-size: 3rem; font-weight: bold; color: var(--primary-blue);">R$ {{ total_compra|floatformat:2 }}</div>
                 </div>
-                
+
                 <form action="{% url 'app:caixa' %}" method="POST">
                     {% csrf_token %}
                     <input type="hidden" name="acao" value="finalizar">
@@ -127,5 +177,143 @@
             </section>
         </div>
     </main>
+
+    {% if nota_fiscal_venda %}
+    <div id="modalNotaFiscal" class="nf-modal-backdrop">
+        <div class="nf-modal-box">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px;">
+                <div>
+                    <h2 style="margin: 0; font-size: 1.25rem;">Emitir Nota Fiscal — Venda #{{ nota_fiscal_venda.id }}</h2>
+                    <small style="color: #64748b;">{{ nota_fiscal_venda.data }} • Total: R$ {{ nota_fiscal_venda.total|floatformat:2 }}</small>
+                </div>
+                <button type="button" onclick="fecharMenuNF()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #64748b;">&times;</button>
+            </div>
+
+            <div class="nf-grid">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label>Tipo de Nota</label>
+                    <select id="nf_tipo">
+                        <option value="NFC-e (Consumidor)">NFC-e (Consumidor)</option>
+                        <option value="NF-e (Modelo 55)">NF-e (Modelo 55)</option>
+                        <option value="Recibo / Nota Interna">Recibo / Nota Interna</option>
+                    </select>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label>CPF / CNPJ do Cliente (Opcional)</label>
+                    <input type="text" id="nf_doc" placeholder="000.000.000-00 ou 00.000.000/0001-00">
+                </div>
+
+                <div class="form-group nf-full" style="margin-bottom: 0;">
+                    <label>Nome / Razão Social do Cliente</label>
+                    <input type="text" id="nf_cliente" placeholder="Consumidor Final">
+                </div>
+
+                <div class="form-group nf-full" style="margin-bottom: 0;">
+                    <label>Observações Fiscais / Informações Adicionais</label>
+                    <input type="text" id="nf_obs" placeholder="Ex.: Referente ao pedido no balcão">
+                </div>
+            </div>
+
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-top: 14px; max-height: 150px; overflow-y: auto; font-size: 0.9rem;">
+                <strong>Itens da Venda:</strong>
+                <ul style="margin: 6px 0 0 18px; padding: 0;">
+                    {% for item in nota_fiscal_venda.itens %}
+                        <li>{{ item.quantidade }}x {{ item.nome }} — R$ {{ item.subtotal|floatformat:2 }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div class="nf-actions">
+                <button type="button" class="btn" style="background: #e2e8f0; color: #0f172a;" onclick="fecharMenuNF()">Fechar</button>
+                <button type="button" class="btn btn-success" onclick="gerarEImprimirNF()">Gerar e Imprimir Nota</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="area-nota-fiscal-print" style="display: none;">
+        <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px;">
+            <strong>LOGARITMO FERRAGENS</strong><br>
+            <span id="print_nf_tipo"></span><br>
+            <span>Venda #{{ nota_fiscal_venda.id }} — {{ nota_fiscal_venda.data }}</span>
+        </div>
+
+        <div style="font-size: 12px; margin-bottom: 8px; border-bottom: 1px dashed #000; padding-bottom: 8px;">
+            <div><strong>Cliente:</strong> <span id="print_nf_cliente">Consumidor Final</span></div>
+            <div id="print_nf_doc_linha" style="display: none;"><strong>CPF/CNPJ:</strong> <span id="print_nf_doc"></span></div>
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 8px;">
+            <thead>
+                <tr style="border-bottom: 1px dashed #000; text-align: left;">
+                    <th>Descrição</th>
+                    <th>Qtd x Unit.</th>
+                    <th style="text-align: right;">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in nota_fiscal_venda.itens %}
+                <tr>
+                    <td>{{ item.nome }}</td>
+                    <td>{{ item.quantidade }}x R$ {{ item.preco|floatformat:2 }}</td>
+                    <td style="text-align: right;">R$ {{ item.subtotal|floatformat:2 }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <div style="border-top: 1px dashed #000; padding-top: 8px; font-size: 13px;">
+            <div style="display: flex; justify-content: space-between;">
+                <strong>VALOR TOTAL:</strong>
+                <strong>R$ {{ nota_fiscal_venda.total|floatformat:2 }}</strong>
+            </div>
+            <div><strong>Pagamento:</strong> {{ nota_fiscal_venda.forma_pagamento|upper }}</div>
+            {% if nota_fiscal_venda.valor_recebido > 0 %}
+                <div><strong>Recebido:</strong> R$ {{ nota_fiscal_venda.valor_recebido|floatformat:2 }}</div>
+                <div><strong>Troco:</strong> R$ {{ nota_fiscal_venda.troco|floatformat:2 }}</div>
+            {% endif %}
+            <div id="print_nf_obs_linha" style="display: none; margin-top: 6px;">
+                <strong>Obs.:</strong> <span id="print_nf_obs"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function fecharMenuNF() {
+            const modal = document.getElementById('modalNotaFiscal');
+            if (modal) {
+                modal.style.display = 'none';
+            }
+        }
+
+        function gerarEImprimirNF() {
+            const tipo = document.getElementById('nf_tipo').value;
+            const cliente = (document.getElementById('nf_cliente').value || '').trim() || 'Consumidor Final';
+            const doc = (document.getElementById('nf_doc').value || '').trim();
+            const obs = (document.getElementById('nf_obs').value || '').trim();
+
+            document.getElementById('print_nf_tipo').textContent = tipo;
+            document.getElementById('print_nf_cliente').textContent = cliente;
+
+            const docLinha = document.getElementById('print_nf_doc_linha');
+            if (doc) {
+                document.getElementById('print_nf_doc').textContent = doc;
+                docLinha.style.display = 'block';
+            } else {
+                docLinha.style.display = 'none';
+            }
+
+            const obsLinha = document.getElementById('print_nf_obs_linha');
+            if (obs) {
+                document.getElementById('print_nf_obs').textContent = obs;
+                obsLinha.style.display = 'block';
+            } else {
+                obsLinha.style.display = 'none';
+            }
+
+            window.print();
+        }
+    </script>
+    {% endif %}
 </body>
 </html>

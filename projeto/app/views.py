@@ -1,23 +1,18 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import user_passes_test, login_required
+from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, get_user_model
-
-from .forms import UsuarioCadastroForm, FornecedorCadastro, ProdutoCadastro
-from .models import Fornecedor, Produto, Categoria, Cliente, Venda, ItemVenda, AgendamentoPedido
-
 from functools import wraps
 from django.db.models import Sum, F, Q
 from django.utils import timezone
 from datetime import datetime
 from django.db import transaction
 
-# IMPORTAÇÃO ATUALIZADA
 from .forms import (
     UsuarioCadastroForm, FornecedorCadastro, ProdutoCadastro,
     TributacaoImpostosForm, FinalizarVendaForm, RelatorioVendasForm
 )
-from .models import Fornecedor, Produto, Categoria, Cliente, Venda, ItemVenda
+from .models import Fornecedor, Produto, Categoria, Cliente, Venda, ItemVenda, AgendamentoPedido
 
 Usuario = get_user_model()
 
@@ -38,14 +33,18 @@ def permissao_requerida(teste_func, mensagem="Você não tem permissão para ace
         return _wrapped_view
     return decorator
 
+
 def acesso_estoque(user):
     return user.is_authenticated and (user.role == 'ESTOQUE' or user.role == 'ADMINISTRADOR')
+
 
 def acesso_vendas(user):
     return user.is_authenticated and (user.role == 'VENDEDOR' or user.role == 'ADMINISTRADOR')
 
+
 def acesso_caixa(user):
     return user.is_authenticated and (user.role == 'CAIXA' or user.role == 'ADMINISTRADOR')
+
 
 def acesso_compras(user):
     return user.is_authenticated and (user.role == 'COMPRAS' or user.role == 'ADMINISTRADOR')
@@ -79,9 +78,9 @@ def logout_view(request):
 def cadastro_view(request):
     if request.method == 'POST':
         form = UsuarioCadastroForm(request.POST)
-        
+
         if form.is_valid():
-            form.save() 
+            form.save()
             messages.success(request, 'Funcionário cadastrado com sucesso!')
             return redirect('app:login')
         else:
@@ -97,7 +96,7 @@ def cadastro_view(request):
 def cadastro_fornecedor_view(request):
     if request.method == 'POST':
         form = FornecedorCadastro(request.POST)
-    
+
         if form.is_valid():
             form.save()
             messages.success(request, 'Fornecedor cadastrado com sucesso!')
@@ -106,9 +105,8 @@ def cadastro_fornecedor_view(request):
             for field, errors in form.errors.items():
                 for error in errors:
                     messages.error(request, f"Erro no campo '{field}': {error}")
-            return redirect('app:painel') 
+            return redirect('app:painel')
     else:
-        form = FornecedorCadastro()
         return redirect('app:painel')
 
 
@@ -144,7 +142,7 @@ def dashboard_admin_view(request):
 
     ESTOQUE_DESEJADO = 20
     total_necessidade_compra = sum(
-        (ESTOQUE_DESEJADO - p.quantidade) * float(p.preco_custo or 0) 
+        (ESTOQUE_DESEJADO - p.quantidade) * float(p.preco_custo or 0)
         for p in produtos_para_comprar if p.quantidade < ESTOQUE_DESEJADO
     )
 
@@ -163,7 +161,7 @@ def dashboard_admin_view(request):
 @permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def controle_estoque_view(request):
     busca = request.GET.get('busca', '').strip()
-    
+
     if busca:
         produtos = Produto.objects.filter(
             Q(nome__icontains=busca) | Q(codigo_barras__icontains=busca) | Q(id__icontains=busca)
@@ -224,26 +222,7 @@ def consultar_item_view(request, produto_id=None):
 
 @permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def detalhes_item_view(request, produto_id=None):
-    produto = None
-    codigo_interno = request.GET.get('codigo_interno', '').strip()
-    codigo_barras = request.GET.get('codigo_barras', '').strip()
-
-    if produto_id:
-        produto = get_object_or_404(Produto, id=produto_id)
-    elif codigo_interno:
-        busca_id = codigo_interno.replace('#', '')
-        if busca_id.isdigit():
-            produto = Produto.objects.filter(id=busca_id).first()
-    elif codigo_barras:
-        produto = Produto.objects.filter(codigo_barras=codigo_barras).first()
-
-    context = {
-        'produto': produto,
-        'codigo_interno_digitado': codigo_interno,
-        'codigo_barras_digitado': codigo_barras,
-        'nome_usuario': request.user.first_name or request.user.username,
-    }
-    return render(request, 'estoque_item.html', context)
+    return consultar_item_view(request, produto_id=produto_id)
 
 
 @permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
@@ -258,7 +237,14 @@ def gerar_etiquetas_view(request):
     produto = None
     produto_id = request.GET.get('produto_id') or request.POST.get('produto_id')
     busca = request.GET.get('busca_etiqueta', '').strip()
-    qtd_etiquetas = int(request.POST.get('qtd_etiquetas', 1)) if request.method == 'POST' else 1
+
+    qtd_raw = request.POST.get('qtd_etiquetas', '1').strip() if request.method == 'POST' else '1'
+    try:
+        qtd_etiquetas = int(qtd_raw)
+        if qtd_etiquetas < 1:
+            qtd_etiquetas = 1
+    except (ValueError, TypeError):
+        qtd_etiquetas = 1
 
     if busca:
         if busca.isdigit():
@@ -275,9 +261,7 @@ def gerar_etiquetas_view(request):
     elif todos_produtos.exists():
         produto = todos_produtos.first()
 
-    imprimir = False
-    if request.method == 'POST' and 'imprimir' in request.POST:
-        imprimir = True
+    imprimir = bool(request.method == 'POST' and 'imprimir' in request.POST)
 
     context = {
         'todos_produtos': todos_produtos,
@@ -300,7 +284,7 @@ def nova_venda_view(request):
             produto = Produto.objects.filter(
                 Q(id=busca_produto) | Q(codigo_barras=busca_produto)
             ).first()
-        
+
         if not produto:
             produto = Produto.objects.filter(nome__icontains=busca_produto).first()
 
@@ -334,8 +318,8 @@ def caixa_pdv_view(request):
 
                 if produto:
                     if produto.quantidade > 0:
-                        preco_item = float(produto.preco_custo or 0)
-                        
+                        preco_item = float(produto.preco_venda if produto.preco_venda else (produto.preco_custo or 0))
+
                         item_existente = next((item for item in carrinho if item['produto_id'] == produto.id), None)
                         if item_existente:
                             item_existente['quantidade'] += 1
@@ -375,6 +359,7 @@ def caixa_pdv_view(request):
                 messages.error(request, 'Não há itens na venda atual!')
                 return redirect('app:caixa')
 
+            valor_recebido_float = 0.0
             if valor_recebido:
                 try:
                     valor_recebido_float = float(valor_recebido)
@@ -382,35 +367,51 @@ def caixa_pdv_view(request):
                         messages.error(request, f'Valor recebido (R$ {valor_recebido_float:.2f}) é menor que o total da compra (R$ {total_compra:.2f})!')
                         return redirect('app:caixa')
                 except ValueError:
-                    pass
+                    messages.error(request, 'Valor recebido inválido.')
+                    return redirect('app:caixa')
 
             try:
-                # INSTANCIA O FORMULÁRIO E CHAMA A LÓGICA DE VENDA
                 form = FinalizarVendaForm(request.POST)
                 if form.is_valid():
                     venda = form.efetivar_venda(request, carrinho, total_compra)
-                    
+                    troco = (valor_recebido_float - total_compra) if valor_recebido_float > total_compra else 0.0
+
+                    request.session['nota_fiscal_venda'] = {
+                        'id': venda.id,
+                        'data': timezone.localtime(timezone.now()).strftime('%d/%m/%Y %H:%M'),
+                        'forma_pagamento': request.POST.get('forma_pagamento', ''),
+                        'itens': carrinho,
+                        'total': float(total_compra),
+                        'valor_recebido': float(valor_recebido_float),
+                        'troco': float(troco),
+                    }
+
                     request.session['carrinho'] = []
                     request.session['ultimo_item_nome'] = '---'
                     request.session['ultimo_item_preco'] = 0.0
 
-                    troco = (float(valor_recebido) - total_compra) if valor_recebido else 0.0
                     if troco > 0:
                         messages.success(request, f'Venda #{venda.id} finalizada com sucesso! Troco: R$ {troco:.2f}')
                     else:
                         messages.success(request, f'Venda #{venda.id} finalizada com sucesso!')
+                else:
+                    for field, errors in form.errors.items():
+                        for error in errors:
+                            messages.error(request, f"Erro no campo '{field}': {error}")
             except Exception as e:
                 messages.error(request, f'Erro ao registrar a venda: {str(e)}')
 
             return redirect('app:caixa')
 
     total_compra = sum(item['subtotal'] for item in carrinho)
+    nota_fiscal_venda = request.session.pop('nota_fiscal_venda', None)
 
     context = {
         'carrinho': carrinho,
         'total_compra': total_compra,
         'ultimo_item_nome': ultimo_item_nome,
         'ultimo_item_preco': ultimo_item_preco,
+        'nota_fiscal_venda': nota_fiscal_venda,
         'nome_usuario': request.user.first_name or request.user.username,
     }
     return render(request, 'vendas_caixa.html', context)
@@ -438,7 +439,6 @@ def relatorio_vendas_view(request):
 
     total_geral = total_dinheiro + total_cartao_pix
 
-    # CHAMA A LÓGICA DO RELATÓRIO VIA FORM
     form_relatorio = RelatorioVendasForm(request.GET)
     if form_relatorio.is_valid():
         data_1_str, data_2_str, total_dia_1, total_dia_2, diferenca_valor, percentual_crescimento = form_relatorio.processar_relatorio()
@@ -494,61 +494,32 @@ def painel_compras_view(request):
                         messages.error(request, f"Erro no campo '{field}': {error}")
             return redirect('app:painel')
 
-
-        # 3. Modificação de Preço com Tributação Brasileira
-
-
         elif 'produto_id' in request.POST and 'calc_markup' in request.POST:
             try:
                 produto_id = request.POST.get('produto_id')
                 produto = get_object_or_404(Produto, id=produto_id)
-                
 
-                custo = float(request.POST.get('calc_custo', 0) or 0)
-                frete = float(request.POST.get('calc_frete', 0) or 0)
-                ipi = float(request.POST.get('calc_ipi', 0) or 0)
-                icms = float(request.POST.get('calc_icms', 0) or 0)
-                pis = float(request.POST.get('calc_pis', 0) or 0)
-                cofins = float(request.POST.get('calc_cofins', 0) or 0)
-                iss = float(request.POST.get('calc_iss', 0) or 0)
-                markup = float(request.POST.get('calc_markup', 0) or 0)
-                
-                custo_efetivo = custo + frete + (custo * (ipi / 100))
-                total_impostos = (icms + pis + cofins + iss) / 100
-                if total_impostos >= 1:
-                    total_impostos = 0.99
-                
-                preco_base_tributado = custo_efetivo / (1 - total_impostos)
-                preco_final = preco_base_tributado * (1 + (markup / 100))
-                
-                produto.preco_custo = custo
-                produto.preco_venda = round(preco_final, 2)
-                produto.save()
-                
-                messages.success(request, f'Preço do produto "{produto.nome}" atualizado com sucesso para R$ {produto.preco_venda:.2f}!')
-
-                # CHAMA A LÓGICA DE TRIBUTAÇÃO DO FORM
                 form = TributacaoImpostosForm(request.POST)
                 if form.is_valid():
                     produto = form.processar_calculo(produto)
-                    messages.success(request, f'Preço do produto "{produto.nome}" atualizado com sucesso para R$ {produto.preco_venda:.2f}!')
-
+                    messages.success(
+                        request,
+                        f'Preço do produto "{produto.nome}" atualizado com sucesso para R$ {produto.preco_venda:.2f}!'
+                    )
+                else:
+                    for field, errors in form.errors.items():
+                        for error in errors:
+                            messages.error(request, f"Erro no campo '{field}': {error}")
             except Exception as e:
                 messages.error(request, f'Erro ao atualizar preço: {str(e)}')
             return redirect('app:painel')
 
-
-        # 4. Salvar Agendamento de Pedido com Fornecedor
         elif 'data_agendamento' in request.POST:
             try:
-                data_str = request.POST.get('data_agendamento') # Formato DD/MM/YYYY
+                data_str = request.POST.get('data_agendamento', '').strip()
                 fornecedor_id = request.POST.get('fornecedor_id')
-                horario_str = request.POST.get('horario')
+                horario_str = request.POST.get('horario', '').strip()
                 observacoes = request.POST.get('observacoes', '').strip()
-
-                lista_de_fornecedores = Fornecedor.objects.all().order_by('nome')
-                lista_de_produtos = Produto.objects.all().order_by('nome')
-
 
                 data_formatada = datetime.strptime(data_str, '%d/%m/%Y').date()
                 fornecedor = get_object_or_404(Fornecedor, id=fornecedor_id)
@@ -559,7 +530,10 @@ def painel_compras_view(request):
                     horario=horario_str,
                     observacoes=observacoes
                 )
-                messages.success(request, f'Pedido com "{fornecedor.nome}" agendado para {data_str} às {horario_str}!')
+                messages.success(
+                    request,
+                    f'Pedido com "{fornecedor.nome}" agendado para {data_str} às {horario_str}!'
+                )
             except Exception as e:
                 messages.error(request, f'Erro ao agendar pedido: {str(e)}')
             return redirect('app:painel')
@@ -568,7 +542,6 @@ def painel_compras_view(request):
     lista_de_produtos = Produto.objects.all().order_by('nome')
     agendamentos = AgendamentoPedido.objects.select_related('fornecedor').all()
 
-    # O context precisa incluir 'fornecedores' para preencher tanto a tabela quanto os modais!
     context = {
         'fornecedores': lista_de_fornecedores,
         'produtos': lista_de_produtos,
