@@ -30,6 +30,7 @@ class Produto(models.Model):
     preco_venda = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     quantidade = models.IntegerField(default=0)
     foto = models.ImageField(upload_to='produtos/', blank=True, null=True)
+    estoque_maximo = models.PositiveIntegerField(default=100, blank=True, null=True)
 
     class Meta:
         db_table = 'produtos'

@@ -20,7 +20,9 @@
             background: #ffffff;
             color: #0f172a;
             width: 100%;
-            max-width: 560px;
+            max-width: 680px;
+            max-height: 90vh;
+            overflow-y: auto;
             border-radius: 10px;
             padding: 24px;
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
@@ -67,6 +69,7 @@
             <a href="{% url 'app:index' %}" class="btn btn-warning btn-block" style="text-align: center;">Fechar Caixa (Sair)</a>
         </div>
     </nav>
+
     <main class="main-content">
         <header class="header">
             <div>
@@ -78,7 +81,7 @@
         {% if messages %}
             <div style="margin-bottom: 20px;">
                 {% for message in messages %}
-                    <div style="padding: 12px; border-radius: 6px; background-color: #dbeafe; color: #1e40af; font-weight: 500;">
+                    <div style="padding: 12px; border-radius: 6px; background-color: {% if message.tags == 'error' %}#fee2e2{% else %}#dbeafe{% endif %}; color: {% if message.tags == 'error' %}#991b1b{% else %}#1e40af{% endif %}; font-weight: 500; margin-bottom: 8px;">
                         {{ message }}
                     </div>
                 {% endfor %}
@@ -153,27 +156,63 @@
                 <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; text-align: center; border: 1px solid var(--border-color);">
                     <p style="color: var(--text-light); margin-bottom: 5px;">Total da Compra</p>
                     <div style="font-size: 3rem; font-weight: bold; color: var(--primary-blue);">R$ {{ total_compra|floatformat:2 }}</div>
+                    <div id="previa-parcelamento" style="margin-top: 8px; font-size: 0.95rem; color: var(--text-light);">
+                        Pagamento à vista
+                    </div>
                 </div>
 
                 <form action="{% url 'app:caixa' %}" method="POST">
                     {% csrf_token %}
                     <input type="hidden" name="acao" value="finalizar">
+
                     <div class="form-group">
                         <label>Forma de Pagamento</label>
-                        <select name="forma_pagamento" style="font-size: 1.1rem; padding: 12px;" required>
+                        <select id="forma_pagamento" name="forma_pagamento" style="font-size: 1.1rem; padding: 12px;" required onchange="atualizarOpcoesPagamento()">
                             <option value="">Selecione...</option>
-                            <option value="dinheiro">Dinheiro</option>
-                            <option value="credito">Cartão de Crédito</option>
-                            <option value="debito">Cartão de Débito</option>
                             <option value="pix">PIX</option>
+                            <option value="debito">Cartão de Débito</option>
+                            <option value="credito">Cartão de Crédito</option>
+                            <option value="dinheiro">Dinheiro</option>
                         </select>
                     </div>
+
                     <div class="form-group">
+                        <label>Condição do Pagamento</label>
+                        <select id="condicao_pagamento" name="condicao_pagamento" style="font-size: 1.1rem; padding: 12px;" onchange="atualizarOpcoesPagamento()">
+                            <option value="avista">À vista</option>
+                            <option value="parcelado">Parcelado</option>
+                        </select>
+                    </div>
+
+                    <div id="bloco-parcelas" class="form-group" style="display: none;">
+                        <label>Quantidade de Parcelas (Até {{ max_parcelas_sem_juros|default:12 }}x sem juros no cartão)</label>
+                        <select id="parcelas" name="parcelas" style="font-size: 1.1rem; padding: 12px;" onchange="atualizarPreviaParcela()"></select>
+                    </div>
+
+                    <div id="bloco-valor-recebido" class="form-group">
                         <label>Valor Recebido (Para cálculo de troco)</label>
                         <input type="number" name="valor_recebido" step="0.01" placeholder="R$ 0,00" style="font-size: 1.1rem; padding: 12px;">
                     </div>
-                    <button type="submit" class="btn btn-warning btn-block" style="font-size: 1.2rem; padding: 18px; margin-top: 30px;">Confirmar Pagamento e Emitir Cupom</button>
+
+                    <button type="submit" class="btn btn-warning btn-block" style="font-size: 1.2rem; padding: 18px; margin-top: 20px;">
+                        Confirmar Pagamento e Emitir Cupom
+                    </button>
                 </form>
+
+                <!-- Configuração de Parcelas Máximas sem Juros -->
+                <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-color);">
+                    <form action="{% url 'app:caixa' %}" method="POST" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
+                        {% csrf_token %}
+                        <input type="hidden" name="acao" value="config_parcelas">
+                        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 180px;">
+                            <label style="font-size: 0.85rem;">Máx. Parcelas sem Juros (Cartão)</label>
+                            <input type="number" name="max_parcelas_sem_juros" min="1" max="48" value="{{ max_parcelas_sem_juros|default:12 }}" style="padding: 8px 10px;">
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="padding: 9px 14px; font-size: 0.9rem;">
+                            Salvar Limite
+                        </button>
+                    </form>
+                </div>
             </section>
         </div>
     </main>
@@ -183,16 +222,48 @@
         <div class="nf-modal-box">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px;">
                 <div>
-                    <h2 style="margin: 0; font-size: 1.25rem;">Emitir Nota Fiscal — Venda #{{ nota_fiscal_venda.id }}</h2>
-                    <small style="color: #64748b;">{{ nota_fiscal_venda.data }} • Total: R$ {{ nota_fiscal_venda.total|floatformat:2 }}</small>
+                    <h2 style="margin: 0; font-size: 1.25rem;">Espelho e Emissão de Nota — Venda #{{ nota_fiscal_venda.id }}</h2>
+                    <small style="color: #64748b;">
+                        {{ nota_fiscal_venda.data }} • {{ nota_fiscal_venda.forma_pagamento|upper }} • {{ nota_fiscal_venda.condicao_label|default:"À vista" }}
+                        {% if nota_fiscal_venda.condicao_pagamento == 'parcelado' %}
+                            ({{ nota_fiscal_venda.parcelas }}x de R$ {{ nota_fiscal_venda.valor_parcela|floatformat:2 }}{% if nota_fiscal_venda.sem_juros %} sem juros{% endif %})
+                        {% endif %}
+                        • Total: R$ {{ nota_fiscal_venda.total|floatformat:2 }}
+                    </small>
                 </div>
                 <button type="button" onclick="fecharMenuNF()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #64748b;">&times;</button>
             </div>
 
             <div class="nf-grid">
                 <div class="form-group" style="margin-bottom: 0;">
+                    <label>Nome do Local</label>
+                    <input type="text" id="emit_nome_local" value="{{ nota_fiscal_venda.emitente.nome_local }}">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label>Razão Social</label>
+                    <input type="text" id="emit_razao_social" value="{{ nota_fiscal_venda.emitente.razao_social }}">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label>CPF ou CNPJ (Emitente)</label>
+                    <input type="text" id="emit_documento" value="{{ nota_fiscal_venda.emitente.documento }}">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label>Inscrição Estadual (Se houver)</label>
+                    <input type="text" id="emit_ie" value="{{ nota_fiscal_venda.emitente.inscricao_estadual }}" placeholder="Isento / Não se aplica">
+                </div>
+
+                <div class="form-group nf-full" style="margin-bottom: 0;">
+                    <label>Endereço Completo</label>
+                    <input type="text" id="emit_endereco" value="{{ nota_fiscal_venda.emitente.endereco_completo }}">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
                     <label>Tipo de Nota</label>
                     <select id="nf_tipo">
+                        <option value="ESPELHO DE NOTA / CUPOM">Espelho de Nota / Cupom</option>
                         <option value="NFC-e (Consumidor)">NFC-e (Consumidor)</option>
                         <option value="NF-e (Modelo 55)">NF-e (Modelo 55)</option>
                         <option value="Recibo / Nota Interna">Recibo / Nota Interna</option>
@@ -226,21 +297,28 @@
 
             <div class="nf-actions">
                 <button type="button" class="btn" style="background: #e2e8f0; color: #0f172a;" onclick="fecharMenuNF()">Fechar</button>
-                <button type="button" class="btn btn-success" onclick="gerarEImprimirNF()">Gerar e Imprimir Nota</button>
+                <button type="button" class="btn btn-success" onclick="gerarEImprimirNF()">Gerar Espelho e Imprimir</button>
             </div>
         </div>
     </div>
 
     <div id="area-nota-fiscal-print" style="display: none;">
         <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px;">
-            <strong>LOGARITMO FERRAGENS</strong><br>
-            <span id="print_nf_tipo"></span><br>
+            <strong id="print_emit_local"></strong><br>
+            <span id="print_emit_razao"></span><br>
+            <span>CPF/CNPJ: <span id="print_emit_doc"></span></span>
+            <span id="print_emit_ie_linha" style="display: none;"><br>IE: <span id="print_emit_ie"></span></span><br>
+            <span id="print_emit_endereco"></span>
+        </div>
+
+        <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 8px; font-size: 12px;">
+            <strong id="print_nf_tipo"></strong><br>
             <span>Venda #{{ nota_fiscal_venda.id }} — {{ nota_fiscal_venda.data }}</span>
         </div>
 
         <div style="font-size: 12px; margin-bottom: 8px; border-bottom: 1px dashed #000; padding-bottom: 8px;">
             <div><strong>Cliente:</strong> <span id="print_nf_cliente">Consumidor Final</span></div>
-            <div id="print_nf_doc_linha" style="display: none;"><strong>CPF/CNPJ:</strong> <span id="print_nf_doc"></span></div>
+            <div id="print_nf_doc_linha" style="display: none;"><strong>CPF/CNPJ Cliente:</strong> <span id="print_nf_doc"></span></div>
         </div>
 
         <table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 8px;">
@@ -267,7 +345,13 @@
                 <strong>VALOR TOTAL:</strong>
                 <strong>R$ {{ nota_fiscal_venda.total|floatformat:2 }}</strong>
             </div>
-            <div><strong>Pagamento:</strong> {{ nota_fiscal_venda.forma_pagamento|upper }}</div>
+            <div><strong>Pagamento:</strong> {{ nota_fiscal_venda.forma_pagamento|upper }} — {{ nota_fiscal_venda.condicao_label|default:"À vista" }}</div>
+            {% if nota_fiscal_venda.condicao_pagamento == 'parcelado' %}
+                <div>
+                    <strong>Parcelamento:</strong> {{ nota_fiscal_venda.parcelas }}x de R$ {{ nota_fiscal_venda.valor_parcela|floatformat:2 }}
+                    {% if nota_fiscal_venda.sem_juros %}(Sem juros){% endif %}
+                </div>
+            {% endif %}
             {% if nota_fiscal_venda.valor_recebido > 0 %}
                 <div><strong>Recebido:</strong> R$ {{ nota_fiscal_venda.valor_recebido|floatformat:2 }}</div>
                 <div><strong>Troco:</strong> R$ {{ nota_fiscal_venda.troco|floatformat:2 }}</div>
@@ -287,10 +371,29 @@
         }
 
         function gerarEImprimirNF() {
+            const emitLocal = (document.getElementById('emit_nome_local').value || '').trim();
+            const emitRazao = (document.getElementById('emit_razao_social').value || '').trim();
+            const emitDoc = (document.getElementById('emit_documento').value || '').trim();
+            const emitIe = (document.getElementById('emit_ie').value || '').trim();
+            const emitEndereco = (document.getElementById('emit_endereco').value || '').trim();
+
             const tipo = document.getElementById('nf_tipo').value;
             const cliente = (document.getElementById('nf_cliente').value || '').trim() || 'Consumidor Final';
             const doc = (document.getElementById('nf_doc').value || '').trim();
             const obs = (document.getElementById('nf_obs').value || '').trim();
+
+            document.getElementById('print_emit_local').textContent = emitLocal;
+            document.getElementById('print_emit_razao').textContent = emitRazao;
+            document.getElementById('print_emit_doc').textContent = emitDoc;
+            document.getElementById('print_emit_endereco').textContent = emitEndereco;
+
+            const ieLinha = document.getElementById('print_emit_ie_linha');
+            if (emitIe) {
+                document.getElementById('print_emit_ie').textContent = emitIe;
+                ieLinha.style.display = 'inline';
+            } else {
+                ieLinha.style.display = 'none';
+            }
 
             document.getElementById('print_nf_tipo').textContent = tipo;
             document.getElementById('print_nf_cliente').textContent = cliente;
@@ -315,5 +418,63 @@
         }
     </script>
     {% endif %}
+
+    <script>
+        const totalCompraPDV = parseFloat("{{ total_compra|floatformat:2 }}".replace(',', '.')) || 0;
+        const maxParcelasSemJuros = parseInt("{{ max_parcelas_sem_juros|default:12 }}", 10) || 12;
+
+        function preencherSelectParcelas() {
+            const selectParcelas = document.getElementById('parcelas');
+            if (!selectParcelas) return;
+            selectParcelas.innerHTML = '';
+            for (let i = 2; i <= maxParcelasSemJuros; i++) {
+                const valorParcela = totalCompraPDV > 0 ? (totalCompraPDV / i) : 0;
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.textContent = `${i}x de R$ ${valorParcela.toFixed(2).replace('.', ',')} (sem juros)`;
+                selectParcelas.appendChild(opt);
+            }
+        }
+
+        function atualizarOpcoesPagamento() {
+            const forma = document.getElementById('forma_pagamento').value;
+            const condicaoSelect = document.getElementById('condicao_pagamento');
+            const blocoParcelas = document.getElementById('bloco-parcelas');
+            const blocoTroco = document.getElementById('bloco-valor-recebido');
+
+            if (forma !== 'credito') {
+                condicaoSelect.value = 'avista';
+                condicaoSelect.querySelector('option[value="parcelado"]').disabled = true;
+                blocoParcelas.style.display = 'none';
+            } else {
+                condicaoSelect.querySelector('option[value="parcelado"]').disabled = false;
+                blocoParcelas.style.display = (condicaoSelect.value === 'parcelado') ? 'block' : 'none';
+            }
+
+            if (blocoTroco) {
+                blocoTroco.style.display = (condicaoSelect.value === 'avista' && forma === 'dinheiro') ? 'block' : 'none';
+            }
+
+            atualizarPreviaParcela();
+        }
+
+        function atualizarPreviaParcela() {
+            const forma = document.getElementById('forma_pagamento').value;
+            const condicao = document.getElementById('condicao_pagamento').value;
+            const previa = document.getElementById('previa-parcelamento');
+            if (!previa) return;
+
+            if (forma === 'credito' && condicao === 'parcelado') {
+                const qtd = parseInt(document.getElementById('parcelas').value || '2', 10);
+                const valorParcela = totalCompraPDV > 0 ? (totalCompraPDV / qtd) : 0;
+                previa.textContent = `Parcelado em ${qtd}x de R$ ${valorParcela.toFixed(2).replace('.', ',')} sem juros`;
+            } else {
+                previa.textContent = 'Pagamento à vista';
+            }
+        }
+
+        preencherSelectParcelas();
+        atualizarOpcoesPagamento();
+    </script>
 </body>
 </html>

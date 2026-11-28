@@ -6,7 +6,6 @@ from functools import wraps
 from django.db.models import Sum, F, Q
 from django.utils import timezone
 from datetime import datetime
-from django.db import transaction
 
 from .forms import (
     UsuarioCadastroForm, FornecedorCadastro, ProdutoCadastro,
@@ -160,6 +159,24 @@ def dashboard_admin_view(request):
 
 @permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def controle_estoque_view(request):
+    if request.method == 'POST' and 'novo_estoque_maximo' in request.POST:
+        produto_id = request.POST.get('produto_id')
+        produto = get_object_or_404(Produto, id=produto_id)
+        try:
+            novo_max = int(request.POST.get('novo_estoque_maximo', 0))
+            if novo_max < 0:
+                messages.error(request, 'O estoque máximo não pode ser negativo.')
+            else:
+                produto.estoque_maximo = novo_max
+                produto.save()
+                messages.success(
+                    request,
+                    f'Estoque máximo de "{produto.nome}" definido para {novo_max} UN.'
+                )
+        except (ValueError, TypeError):
+            messages.error(request, 'Valor inválido para o estoque máximo.')
+        return redirect('app:controle')
+
     busca = request.GET.get('busca', '').strip()
 
     if busca:
@@ -169,6 +186,11 @@ def controle_estoque_view(request):
     else:
         produtos = Produto.objects.all().order_by('-id')
 
+    produtos_sobrecarga = [
+        p for p in Produto.objects.all()
+        if getattr(p, 'estoque_maximo', None) is not None and p.quantidade > p.estoque_maximo
+    ]
+
     total_tipos = Produto.objects.count()
     total_itens_fisicos = Produto.objects.aggregate(total=Sum('quantidade'))['total'] or 0
     valor_total_estoque = Produto.objects.aggregate(
@@ -177,6 +199,7 @@ def controle_estoque_view(request):
 
     context = {
         'produtos': produtos,
+        'produtos_sobrecarga': produtos_sobrecarga,
         'busca': busca,
         'total_tipos': total_tipos,
         'total_itens_fisicos': total_itens_fisicos,
@@ -184,7 +207,6 @@ def controle_estoque_view(request):
         'nome_usuario': request.user.first_name or request.user.username,
     }
     return render(request, 'estoque_controle.html', context)
-
 
 @permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def deletar_produto_view(request, produto_id):
@@ -301,11 +323,32 @@ def caixa_pdv_view(request):
     carrinho = request.session.get('carrinho', [])
     ultimo_item_nome = request.session.get('ultimo_item_nome', '---')
     ultimo_item_preco = request.session.get('ultimo_item_preco', 0.0)
+    max_parcelas_sem_juros = int(request.session.get('max_parcelas_sem_juros', 12))
+
+    emitente_padrao = request.session.get('emitente_nota', {
+        'nome_local': 'Logaritmo Ferragens',
+        'razao_social': 'Logaritmo Comercio de Ferragens Ltda',
+        'documento': '00.000.000/0001-00',
+        'endereco_completo': 'Rua Principal, 100 - Centro, Araras - SP, CEP 13600-000',
+        'inscricao_estadual': '',
+    })
 
     if request.method == 'POST':
         acao = request.POST.get('acao')
 
-        if acao == 'adicionar':
+        if acao == 'config_parcelas':
+            try:
+                novo_limite = int(request.POST.get('max_parcelas_sem_juros', 12))
+                if novo_limite < 1:
+                    messages.error(request, 'O limite de parcelas sem juros deve ser pelo menos 1x.')
+                else:
+                    request.session['max_parcelas_sem_juros'] = novo_limite
+                    messages.success(request, f'Limite configurado para até {novo_limite}x sem juros!')
+            except (ValueError, TypeError):
+                messages.error(request, 'Valor inválido para parcelas sem juros.')
+            return redirect('app:caixa')
+
+        elif acao == 'adicionar':
             codigo_barras = request.POST.get('codigo_barras', '').strip()
             if codigo_barras:
                 produto = None
@@ -352,19 +395,50 @@ def caixa_pdv_view(request):
             return redirect('app:caixa')
 
         elif acao == 'finalizar':
+            forma_pagamento = request.POST.get('forma_pagamento', '').strip()
+            condicao_pagamento = request.POST.get('condicao_pagamento', 'avista').strip()
             valor_recebido = request.POST.get('valor_recebido')
-            total_compra = sum(item['subtotal'] for item in carrinho)
+            total_compra = float(sum(item['subtotal'] for item in carrinho))
+
+            try:
+                qtd_parcelas = int(request.POST.get('parcelas', 1))
+            except (ValueError, TypeError):
+                qtd_parcelas = 1
 
             if not carrinho:
                 messages.error(request, 'Não há itens na venda atual!')
                 return redirect('app:caixa')
 
+            if not forma_pagamento:
+                messages.error(request, 'Selecione uma forma de pagamento.')
+                return redirect('app:caixa')
+
+            if condicao_pagamento != 'parcelado':
+                condicao_pagamento = 'avista'
+                qtd_parcelas = 1
+            else:
+                if qtd_parcelas < 2:
+                    messages.error(request, 'Para pagamento parcelado, informe ao menos 2 parcelas.')
+                    return redirect('app:caixa')
+                if forma_pagamento != 'credito':
+                    messages.error(request, 'O parcelamento só está disponível para Cartão de Crédito.')
+                    return redirect('app:caixa')
+                if qtd_parcelas > max_parcelas_sem_juros:
+                    messages.error(
+                        request,
+                        f'Máximo permitido sem juros é {max_parcelas_sem_juros}x. Ajuste o número de parcelas ou o limite.'
+                    )
+                    return redirect('app:caixa')
+
             valor_recebido_float = 0.0
             if valor_recebido:
                 try:
                     valor_recebido_float = float(valor_recebido)
-                    if valor_recebido_float < total_compra:
-                        messages.error(request, f'Valor recebido (R$ {valor_recebido_float:.2f}) é menor que o total da compra (R$ {total_compra:.2f})!')
+                    if condicao_pagamento == 'avista' and forma_pagamento == 'dinheiro' and valor_recebido_float < total_compra:
+                        messages.error(
+                            request,
+                            f'Valor recebido (R$ {valor_recebido_float:.2f}) é menor que o total da compra (R$ {total_compra:.2f})!'
+                        )
                         return redirect('app:caixa')
                 except ValueError:
                     messages.error(request, 'Valor recebido inválido.')
@@ -374,26 +448,44 @@ def caixa_pdv_view(request):
                 form = FinalizarVendaForm(request.POST)
                 if form.is_valid():
                     venda = form.efetivar_venda(request, carrinho, total_compra)
-                    troco = (valor_recebido_float - total_compra) if valor_recebido_float > total_compra else 0.0
+                    troco = (
+                        (valor_recebido_float - total_compra)
+                        if (condicao_pagamento == 'avista' and forma_pagamento == 'dinheiro' and valor_recebido_float > total_compra)
+                        else 0.0
+                    )
+                    valor_parcela = round(total_compra / qtd_parcelas, 2)
+                    sem_juros = (condicao_pagamento == 'parcelado' and qtd_parcelas <= max_parcelas_sem_juros)
 
                     request.session['nota_fiscal_venda'] = {
                         'id': venda.id,
                         'data': timezone.localtime(timezone.now()).strftime('%d/%m/%Y %H:%M'),
-                        'forma_pagamento': request.POST.get('forma_pagamento', ''),
+                        'forma_pagamento': forma_pagamento,
+                        'condicao_pagamento': condicao_pagamento,
+                        'condicao_label': 'Parcelado' if condicao_pagamento == 'parcelado' else 'À vista',
+                        'parcelas': qtd_parcelas,
+                        'valor_parcela': float(valor_parcela),
+                        'sem_juros': sem_juros,
                         'itens': carrinho,
                         'total': float(total_compra),
                         'valor_recebido': float(valor_recebido_float),
                         'troco': float(troco),
+                        'emitente': emitente_padrao,
                     }
 
                     request.session['carrinho'] = []
                     request.session['ultimo_item_nome'] = '---'
                     request.session['ultimo_item_preco'] = 0.0
 
+                    info_parcela = (
+                        f" (Parcelado - {qtd_parcelas}x de R$ {valor_parcela:.2f}{' sem juros' if sem_juros else ''})"
+                        if condicao_pagamento == 'parcelado'
+                        else " (À vista)"
+                    )
+
                     if troco > 0:
-                        messages.success(request, f'Venda #{venda.id} finalizada com sucesso! Troco: R$ {troco:.2f}')
+                        messages.success(request, f'Venda #{venda.id} finalizada{info_parcela}! Troco: R$ {troco:.2f}')
                     else:
-                        messages.success(request, f'Venda #{venda.id} finalizada com sucesso!')
+                        messages.success(request, f'Venda #{venda.id} finalizada{info_parcela}!')
                 else:
                     for field, errors in form.errors.items():
                         for error in errors:
@@ -403,7 +495,7 @@ def caixa_pdv_view(request):
 
             return redirect('app:caixa')
 
-    total_compra = sum(item['subtotal'] for item in carrinho)
+    total_compra = float(sum(item['subtotal'] for item in carrinho))
     nota_fiscal_venda = request.session.pop('nota_fiscal_venda', None)
 
     context = {
@@ -412,6 +504,7 @@ def caixa_pdv_view(request):
         'ultimo_item_nome': ultimo_item_nome,
         'ultimo_item_preco': ultimo_item_preco,
         'nota_fiscal_venda': nota_fiscal_venda,
+        'max_parcelas_sem_juros': max_parcelas_sem_juros,
         'nome_usuario': request.user.first_name or request.user.username,
     }
     return render(request, 'vendas_caixa.html', context)
@@ -472,6 +565,7 @@ def painel_compras_view(request):
                 'codigo_barras': request.POST.get('codigo_barras'),
                 'preco_custo': request.POST.get('preco_custo'),
                 'quantidade': request.POST.get('quantidade'),
+                'estoque_maximo': request.POST.get('estoque_maximo')
             }
             form_produto = ProdutoCadastro(dados_produto, request.FILES)
             if form_produto.is_valid():

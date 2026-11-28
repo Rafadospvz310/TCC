@@ -83,7 +83,8 @@ class ProdutoCadastro(forms.ModelForm):
             'codigo_barras', 
             'preco_custo', 
             'quantidade', 
-            'foto'
+            'foto',
+            'estoque_maximo',
         ]
 
 class TributacaoImpostosForm(forms.Form):
