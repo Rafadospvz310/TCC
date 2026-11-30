@@ -69,9 +69,11 @@ def login_view(request):
 
 
 def logout_view(request):
+    for chave in ('carrinho', 'ultimo_item_nome', 'ultimo_item_preco', 'nota_fiscal_venda', 'ultima_venda'):
+        request.session.pop(chave, None)
     logout(request)
     messages.info(request, 'Sessão encerrada.')
-    return redirect('app:login')
+    return redirect('app:index')
 
 
 def cadastro_view(request):
