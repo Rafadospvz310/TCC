@@ -6,6 +6,7 @@ from functools import wraps
 from django.db.models import Sum, F, Q
 from django.utils import timezone
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from .forms import (
     UsuarioCadastroForm, FornecedorCadastro, ProdutoCadastro,
@@ -641,34 +642,57 @@ def painel_compras_view(request):
             try:
                 data_str = request.POST.get('data_agendamento', '').strip()
                 fornecedor_id = request.POST.get('fornecedor_id')
+                produto_id = request.POST.get('produto_id')
                 horario_str = request.POST.get('horario', '').strip()
                 observacoes = request.POST.get('observacoes', '').strip()
+                prazo_str = request.POST.get('prazo_entrega', '').strip()
+
+                qtd_solicitada = int(request.POST.get('quantidade_solicitada', '1') or 1)
+                if qtd_solicitada < 1:
+                    raise ValueError("A quantidade solicitada deve ser pelo menos 1.")
+
+                custo_raw = (request.POST.get('custo_unitario', '0') or '0').replace(',', '.')
+                custo_unit = Decimal(custo_raw)
+                if custo_unit < 0:
+                    raise ValueError("O custo unitário não pode ser negativo.")
 
                 data_formatada = datetime.strptime(data_str, '%d/%m/%Y').date()
                 fornecedor = get_object_or_404(Fornecedor, id=fornecedor_id)
+                produto = Produto.objects.filter(id=produto_id).first() if produto_id else None
+                prazo_formatado = datetime.strptime(prazo_str, '%Y-%m-%d').date() if prazo_str else data_formatada
 
                 AgendamentoPedido.objects.create(
                     fornecedor=fornecedor,
+                    produto=produto,
+                    quantidade_solicitada=qtd_solicitada,
+                    custo_unitario=custo_unit,
+                    prazo_entrega=prazo_formatado,
                     data_agendamento=data_formatada,
                     horario=horario_str,
                     observacoes=observacoes
                 )
                 messages.success(
                     request,
-                    f'Pedido com "{fornecedor.nome}" agendado para {data_str} às {horario_str}!'
+                    f'Pedido com "{fornecedor.nome}" registrado para {data_str} às {horario_str}!'
                 )
+            except (ValueError, InvalidOperation) as e:
+                messages.error(request, f'Dados inválidos no pedido: {str(e)}')
             except Exception as e:
                 messages.error(request, f'Erro ao agendar pedido: {str(e)}')
             return redirect('app:painel')
 
     lista_de_fornecedores = Fornecedor.objects.all().order_by('nome')
     lista_de_produtos = Produto.objects.all().order_by('nome')
-    agendamentos = AgendamentoPedido.objects.select_related('fornecedor').all()
+    pedidos_relatorio = list(AgendamentoPedido.objects.select_related('fornecedor', 'produto').all())
+    total_produtos_solicitados = sum(p.quantidade_solicitada for p in pedidos_relatorio)
+    custo_total_pedidos = sum((p.custo_total for p in pedidos_relatorio), Decimal('0.00'))
 
     context = {
         'fornecedores': lista_de_fornecedores,
         'produtos': lista_de_produtos,
-        'agendamentos': agendamentos,
+        'agendamentos': pedidos_relatorio,
+        'total_produtos_solicitados': total_produtos_solicitados,
+        'custo_total_pedidos': custo_total_pedidos,
         'nome_usuario': request.user.first_name or request.user.username,
     }
     return render(request, 'compras.html', context)

@@ -57,50 +57,94 @@
                     </div>
                     <div class="calendar-days" id="calendarDays"></div>
                     <div style="margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 15px;">
-    <h3 style="font-size: 1rem; color: var(--primary-blue); margin-bottom: 10px;">Próximos Pedidos Agendados</h3>
-    {% for ag in agendamentos %}
-        <div style="background: #f8fafc; border-left: 4px solid var(--secondary-blue); padding: 10px; margin-bottom: 8px; border-radius: 4px; font-size: 0.9rem;">
-            <strong>{{ ag.data_agendamento|date:"d/m/Y" }} às {{ ag.horario|time:"H:i" }}</strong> — {{ ag.fornecedor.nome }}
-            {% if ag.observacoes %}<br><span style="color: var(--text-light);">{{ ag.observacoes }}</span>{% endif %}
-        </div>
-    {% empty %}
-        <p style="color: var(--text-light); font-size: 0.9rem;">Nenhum pedido agendado no momento.</p>
-    {% endfor %}
-</div>
+                        <h3 style="font-size: 1rem; color: var(--primary-blue); margin-bottom: 10px;">Próximos Pedidos Agendados</h3>
+                        {% for ag in agendamentos %}
+                            <div style="background: #f8fafc; border-left: 4px solid var(--secondary-blue); padding: 10px; margin-bottom: 8px; border-radius: 4px; font-size: 0.9rem;">
+                                <strong>{{ ag.data_agendamento|date:"d/m/Y" }} às {{ ag.horario|time:"H:i" }}</strong> — {{ ag.fornecedor.nome }}
+                                {% if ag.produto %}<br><span>Produto: {{ ag.produto.nome }} ({{ ag.quantidade_solicitada }} UN — R$ {{ ag.custo_total|floatformat:2 }})</span>{% endif %}
+                                {% if ag.observacoes %}<br><span style="color: var(--text-light);">{{ ag.observacoes }}</span>{% endif %}
+                            </div>
+                        {% empty %}
+                            <p style="color: var(--text-light); font-size: 0.9rem;">Nenhum pedido agendado no momento.</p>
+                        {% endfor %}
+                    </div>
                 </div>
             </section>
             <section class="card">
-    <h2>Lista de Fornecedores</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Empresa</th>
-                <th>CNPJ</th>
-                <th>Telefone</th>
-                <th>E-mail</th>
-                <th>Categorias</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for fornecedor in fornecedores %}
-                <tr>
-                    <td>{{ fornecedor.nome }}</td>
-                    <td>{{ fornecedor.CNPJ|default:"-" }}</td>
-                    <td>{{ fornecedor.telefone }}</td>
-                    <td>{{ fornecedor.email|default:"-" }}</td>
-                    <td>{{ fornecedor.categorias|default:"-" }}</td>
-                </tr>
-            {% empty %}
-                <tr>
-                    <td colspan="5" style="text-align: center; padding: 20px;">
-                        <div class="empty-table-msg">Nenhum fornecedor cadastrado.</div>
-                    </td>
-                </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</section>
+                <h2>Lista de Fornecedores</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Empresa</th>
+                            <th>CNPJ</th>
+                            <th>Telefone</th>
+                            <th>E-mail</th>
+                            <th>Categorias</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fornecedor in fornecedores %}
+                            <tr>
+                                <td>{{ fornecedor.nome }}</td>
+                                <td>{{ fornecedor.CNPJ|default:"-" }}</td>
+                                <td>{{ fornecedor.telefone }}</td>
+                                <td>{{ fornecedor.email|default:"-" }}</td>
+                                <td>{{ fornecedor.categorias|default:"-" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="5" style="text-align: center; padding: 20px;">
+                                    <div class="empty-table-msg">Nenhum fornecedor cadastrado.</div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
         </div>
+
+        <section class="card" id="relatorioPedidosCompra" style="margin-top: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px;">
+                <h2 style="margin: 0;">Relatório de Pedidos de Compra</h2>
+                <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / Gerar Relatório</button>
+            </div>
+
+            <p style="margin-bottom: 15px; color: var(--text-light);">
+                <strong>Total de Produtos Solicitados:</strong> {{ total_produtos_solicitados|default:0 }} UN |
+                <strong>Custo Total dos Pedidos:</strong> R$ {{ custo_total_pedidos|floatformat:2 }}
+            </p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Fornecedor</th>
+                        <th>Produto</th>
+                        <th>Qtd. Solicitada</th>
+                        <th>Custo Unit.</th>
+                        <th>Custo Total</th>
+                        <th>Prazo de Entrega (Loja)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ped in agendamentos %}
+                        <tr>
+                            <td>{{ ped.fornecedor.nome }}</td>
+                            <td>{{ ped.produto.nome|default:"-" }}</td>
+                            <td>{{ ped.quantidade_solicitada }} UN</td>
+                            <td>R$ {{ ped.custo_unitario|floatformat:2 }}</td>
+                            <td><strong>R$ {{ ped.custo_total|floatformat:2 }}</strong></td>
+                            <td>{{ ped.prazo_entrega|default:ped.data_agendamento|date:"d/m/Y" }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 20px;">
+                                Nenhum pedido de compra registrado.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
     </main>
 
     <div id="modalNovoFornecedor" class="modal-overlay hidden">
@@ -110,176 +154,210 @@
                 <button class="close-btn" onclick="fecharModal('modalNovoFornecedor')">&times;</button>
             </div>
             <div class="modal-body">
-                <!-- Mude a action para {% url 'app:painel' %} -->
-<form action="{% url 'app:cadastro_fornecedor' %}" method="POST">
-    {% csrf_token %}
-    <div class="form-group">
-        <label>Nome da Empresa (Razão Social / Fantasia)</label>
-        <!-- O parâmetro 'name' precisa ser 'nome' conforme o models.py -->
-        <input type="text" name="nome" required>
-    </div>
-    <div class="grid-2">
-        <div class="form-group"><label>CNPJ</label><input type="text" name="CNPJ"></div>
-        <div class="form-group"><label>Telefone de Contato</label><input type="text" name="telefone" required></div>
-    </div>
-    <div class="form-group"><label>E-mail</label><input type="email" name="email"></div>
-    <div class="form-group"><label>Categorias de Produtos Fornecidos</label><input type="text" name="categorias"></div>
-    
-    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-        <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalNovoFornecedor')">Cancelar</button>
-        <button type="submit" class="btn btn-primary">Cadastrar Fornecedor</button>
-    </div>
-</form>
+                <form action="{% url 'app:cadastro_fornecedor' %}" method="POST">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>Nome da Empresa (Razão Social / Fantasia)</label>
+                        <input type="text" name="nome" required>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group"><label>CNPJ</label><input type="text" name="CNPJ"></div>
+                        <div class="form-group"><label>Telefone de Contato</label><input type="text" name="telefone" required></div>
+                    </div>
+                    <div class="form-group"><label>E-mail</label><input type="email" name="email"></div>
+                    <div class="form-group"><label>Categorias de Produtos Fornecidos</label><input type="text" name="categorias"></div>
+                    
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                        <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalNovoFornecedor')">Cancelar</button>
+                        <button type="submit" class="btn btn-primary">Cadastrar Fornecedor</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
+
     <div id="modalNovoItem" class="modal-overlay hidden">
-    <div class="modal-content modal-lg">
-        <div class="modal-header">
-            <h2>Comprar / Adicionar Novo Item</h2>
-            <button class="close-btn" onclick="fecharModal('modalNovoItem')">&times;</button>
-        </div>
-        <div class="modal-body">
-            <!-- Certifique-se de manter enctype="multipart/form-data" para upload de imagens -->
-            <form action="{% url 'app:painel' %}" method="POST" enctype="multipart/form-data">
-                {% csrf_token %}
-                <div class="grid-2">
-                    <div class="form-group">
-                        <label>Nome do Produto</label>
-                        <input type="text" name="nome_produto" required>
+        <div class="modal-content modal-lg">
+            <div class="modal-header">
+                <h2>Comprar / Adicionar Novo Item</h2>
+                <button class="close-btn" onclick="fecharModal('modalNovoItem')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form action="{% url 'app:painel' %}" method="POST" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>Nome do Produto</label>
+                            <input type="text" name="nome_produto" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Selecione o Fornecedor</label>
+                            <select name="fornecedor_id" required>
+                                <option value="">Selecione...</option>
+                                {% for f in fornecedores %}
+                                    <option value="{{ f.id }}">{{ f.nome }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
                     </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>Categoria/Tipo</label>
+                            <input type="text" name="categoria" placeholder="Ex: Ferramentas, Elétrica...">
+                        </div>
+                        <div class="form-group">
+                            <label>Código de Barras</label>
+                            <input type="text" name="codigo_barras">
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>Preço de Custo (Unidade)</label>
+                            <input type="number" name="preco_custo" step="0.01" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Quantidade Adquirida</label>
+                            <input type="number" name="quantidade" required>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>Foto do Produto (Imagem)</label>
+                            <input type="file" accept="image/*" name="foto">
+                        </div>
+                        <div class="form-group">
+                            <label>Estoque Máximo (Opcional)</label>
+                            <input type="number" name="estoque_maximo" min="0" placeholder="Ex: 50">
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                        <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalNovoItem')">Cancelar</button>
+                        <button type="submit" class="btn btn-success">Adicionar ao Estoque</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalModificarPreco" class="modal-overlay hidden">
+        <div class="modal-content modal-lg">
+            <div class="modal-header">
+                <h2>Simulador de Precificação (Markup + Impostos)</h2>
+                <button class="close-btn" onclick="fecharModal('modalModificarPreco')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form action="{% url 'app:painel' %}" method="POST">
+                    {% csrf_token %}
                     <div class="form-group">
-                        <label>Selecione o Fornecedor</label>
-                        <select name="fornecedor_id" required>
-                            <option value="">Selecione...</option>
-                            {% for f in fornecedores %}
-                                <option value="{{ f.id }}">{{ f.nome }}</option>
+                        <label>Selecione o Produto no Estoque</label>
+                        <select name="produto_id" id="selectProdutoPreco" required onchange="carregarCustoProduto(this)">
+                            <option value="">Selecione o item...</option>
+                            {% for p in produtos %}
+                                <option value="{{ p.id }}" data-custo="{{ p.preco_custo }}">
+                                    {{ p.nome }} (Custo Atual: R$ {{ p.preco_custo|floatformat:2 }} | Venda Atual: R$ {{ p.preco_venda|floatformat:2 }})
+                                </option>
                             {% endfor %}
                         </select>
                     </div>
-                </div>
-                <div class="grid-2">
-                    <div class="form-group">
-                        <label>Categoria/Tipo</label>
-                        <input type="text" name="categoria" placeholder="Ex: Ferramentas, Elétrica...">
+                    
+                    <h3 style="color: var(--primary-blue); font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 15px;">1. Custos de Aquisição</h3>
+                    <div class="grid-3">
+                        <div class="form-group"><label>Custo Base do Produto (R$)</label><input type="number" id="calc_custo" name="calc_custo" class="calc-input" value="0" step="0.01"></div>
+                        <div class="form-group"><label>Frete / Seguros (R$)</label><input type="number" id="calc_frete" name="calc_frete" class="calc-input" value="0" step="0.01"></div>
+                        <div class="form-group"><label>IPI (%) - Imposto na compra</label><input type="number" id="calc_ipi" name="calc_ipi" class="calc-input" value="0" step="0.1"></div>
                     </div>
-                    <div class="form-group">
-                        <label>Código de Barras</label>
-                        <input type="text" name="codigo_barras">
+
+                    <h3 style="color: var(--primary-blue); font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 15px; margin-top: 10px;">2. Tributação sobre a Venda (Por dentro)</h3>
+                    <div class="grid-4">
+                        <div class="form-group"><label>ICMS (%)</label><input type="number" id="calc_icms" name="calc_icms" class="calc-input" value="0" step="0.1"></div>
+                        <div class="form-group"><label>PIS (%)</label><input type="number" id="calc_pis" name="calc_pis" class="calc-input" value="0" step="0.1"></div>
+                        <div class="form-group"><label>COFINS (%)</label><input type="number" id="calc_cofins" name="calc_cofins" class="calc-input" value="0" step="0.1"></div>
+                        <div class="form-group"><label>ISS (%) - Se houver serviço</label><input type="number" id="calc_iss" name="calc_iss" class="calc-input" value="0" step="0.1"></div>
                     </div>
-                </div>
-                <div class="grid-3">
-                    <div class="form-group">
-                        <label>Preço de Custo (Unidade)</label>
-                        <input type="number" name="preco_custo" step="0.01" required>
+
+                    <h3 style="color: var(--primary-blue); font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 15px; margin-top: 10px;">3. Lucratividade</h3>
+                    <div class="grid-2">
+                        <div class="form-group"><label>Margem de Lucro Desejada (Markup %)</label><input type="number" id="calc_markup" name="calc_markup" class="calc-input" value="0" step="0.1"></div>
+                        <div class="form-group" style="background: #eff6ff; padding: 15px; border-radius: 8px; border: 2px solid var(--secondary-blue);">
+                            <label style="color: var(--primary-blue); font-size: 1.1rem;">Preço Final Sugerido de Venda (R$)</label>
+                            <input type="text" id="calc_preco_final" readonly style="font-size: 1.8rem; font-weight: bold; color: var(--secondary-blue); border: none; background: transparent; padding: 0; width: 100%;">
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label>Quantidade Adquirida</label>
-                        <input type="number" name="quantidade" required>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                        <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalModificarPreco')">Cancelar</button>
+                        <button type="submit" class="btn btn-warning">Salvar Preço no Sistema</button>
                     </div>
-                    <div class="form-group">
-                        <label>Foto do Produto (Imagem)</label>
-                        <input type="file" accept="image/*" name="foto">
-                    </div>
-                    <div class="form-group">
-                        <label>Estoque Máximo (Opcional)</label>
-                        <input type="number" name="estoque_maximo" min="0" placeholder="Ex: 50">
-                    </div>
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                    <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalNovoItem')">Cancelar</button>
-                    <button type="submit" class="btn btn-success">Adicionar ao Estoque</button>
-                </div>
-            </form>
+                </form>
+            </div>
         </div>
     </div>
-</div>
 
-    <div id="modalModificarPreco" class="modal-overlay hidden">
-    <div class="modal-content modal-lg">
-        <div class="modal-header">
-            <h2>Simulador de Precificação (Markup + Impostos)</h2>
-            <button class="close-btn" onclick="fecharModal('modalModificarPreco')">&times;</button>
-        </div>
-        <div class="modal-body">
-            <form action="{% url 'app:painel' %}" method="POST">
-                {% csrf_token %}
-                <div class="form-group">
-                    <label>Selecione o Produto no Estoque</label>
-                    <select name="produto_id" id="selectProdutoPreco" required onchange="carregarCustoProduto(this)">
-                        <option value="">Selecione o item...</option>
-                        {% for p in produtos %}
-                            <option value="{{ p.id }}" data-custo="{{ p.preco_custo }}">
-                                {{ p.nome }} (Custo Atual: R$ {{ p.preco_custo|floatformat:2 }} | Venda Atual: R$ {{ p.preco_venda|floatformat:2 }})
-                            </option>
-                        {% endfor %}
-                    </select>
-                </div>
-                
-                <h3 style="color: var(--primary-blue); font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 15px;">1. Custos de Aquisição</h3>
-                <div class="grid-3">
-                    <div class="form-group"><label>Custo Base do Produto (R$)</label><input type="number" id="calc_custo" name="calc_custo" class="calc-input" value="0" step="0.01"></div>
-                    <div class="form-group"><label>Frete / Seguros (R$)</label><input type="number" id="calc_frete" name="calc_frete" class="calc-input" value="0" step="0.01"></div>
-                    <div class="form-group"><label>IPI (%) - Imposto na compra</label><input type="number" id="calc_ipi" name="calc_ipi" class="calc-input" value="0" step="0.1"></div>
-                </div>
-
-                <h3 style="color: var(--primary-blue); font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 15px; margin-top: 10px;">2. Tributação sobre a Venda (Por dentro)</h3>
-                <div class="grid-4">
-                    <div class="form-group"><label>ICMS (%)</label><input type="number" id="calc_icms" name="calc_icms" class="calc-input" value="0" step="0.1"></div>
-                    <div class="form-group"><label>PIS (%)</label><input type="number" id="calc_pis" name="calc_pis" class="calc-input" value="0" step="0.1"></div>
-                    <div class="form-group"><label>COFINS (%)</label><input type="number" id="calc_cofins" name="calc_cofins" class="calc-input" value="0" step="0.1"></div>
-                    <div class="form-group"><label>ISS (%) - Se houver serviço</label><input type="number" id="calc_iss" name="calc_iss" class="calc-input" value="0" step="0.1"></div>
-                </div>
-
-                <h3 style="color: var(--primary-blue); font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 15px; margin-top: 10px;">3. Lucratividade</h3>
-                <div class="grid-2">
-                    <div class="form-group"><label>Margem de Lucro Desejada (Markup %)</label><input type="number" id="calc_markup" name="calc_markup" class="calc-input" value="0" step="0.1"></div>
-                    <div class="form-group" style="background: #eff6ff; padding: 15px; border-radius: 8px; border: 2px solid var(--secondary-blue);">
-                        <label style="color: var(--primary-blue); font-size: 1.1rem;">Preço Final Sugerido de Venda (R$)</label>
-                        <input type="text" id="calc_preco_final" readonly style="font-size: 1.8rem; font-weight: bold; color: var(--secondary-blue); border: none; background: transparent; padding: 0; width: 100%;">
-                    </div>
-                </div>
-
-                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                    <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalModificarPreco')">Cancelar</button>
-                    <button type="submit" class="btn btn-warning">Salvar Preço no Sistema</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
     <div id="modalAgendamento" class="modal-overlay hidden">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Agendar Pedido com Fornecedor</h2>
-            <button class="close-btn" onclick="fecharModal('modalAgendamento')">&times;</button>
-        </div>
-        <div class="modal-body">
-            <form action="{% url 'app:painel' %}" method="POST">
-                {% csrf_token %}
-                <div class="form-group">
-                    <label>Data Selecionada</label>
-                    <input type="text" id="dataSelecionadaAgendamento" name="data_agendamento" readonly style="background-color: var(--bg-color); font-weight: bold;">
-                </div>
-                <div class="form-group">
-                    <label>Selecione o Fornecedor</label>
-                    <select name="fornecedor_id" required>
-                        <option value="">Selecione...</option>
-                        {% for f in fornecedores %}
-                            <option value="{{ f.id }}">{{ f.nome }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="form-group"><label>Horário do Encontro/Ligação</label><input type="time" name="horario" required></div>
-                <div class="form-group"><label>Observações (Opcional)</label><input type="text" name="observacoes"></div>
-                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                    <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalAgendamento')">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Salvar Agendamento</button>
-                </div>
-            </form>
+        <div class="modal-content modal-lg">
+            <div class="modal-header">
+                <h2>Agendar / Registrar Pedido com Fornecedor</h2>
+                <button class="close-btn" onclick="fecharModal('modalAgendamento')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form action="{% url 'app:painel' %}" method="POST">
+                    {% csrf_token %}
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>Data Selecionada</label>
+                            <input type="text" id="dataSelecionadaAgendamento" name="data_agendamento" readonly style="background-color: var(--bg-color); font-weight: bold;">
+                        </div>
+                        <div class="form-group">
+                            <label>Horário do Encontro/Ligação</label>
+                            <input type="time" name="horario" required>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>Selecione o Fornecedor</label>
+                            <select name="fornecedor_id" required>
+                                <option value="">Selecione...</option>
+                                {% for f in fornecedores %}
+                                    <option value="{{ f.id }}">{{ f.nome }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Produto (Opcional)</label>
+                            <select name="produto_id" id="selectProdutoPedido" onchange="preencherCustoPedido(this)">
+                                <option value="">Selecione o produto...</option>
+                                {% for p in produtos %}
+                                    <option value="{{ p.id }}" data-custo="{{ p.preco_custo }}">{{ p.nome }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid-3">
+                        <div class="form-group">
+                            <label>Quantidade Solicitada</label>
+                            <input type="number" name="quantidade_solicitada" min="1" value="1" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Custo Unitário (R$)</label>
+                            <input type="number" id="custoUnitarioPedido" name="custo_unitario" step="0.01" min="0" value="0.00" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Prazo de Entrega (Previsto na Loja)</label>
+                            <input type="date" name="prazo_entrega">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Observações (Opcional)</label>
+                        <input type="text" name="observacoes">
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                        <button type="button" class="btn" style="background-color: #e2e8f0;" onclick="fecharModal('modalAgendamento')">Cancelar</button>
+                        <button type="submit" class="btn btn-primary">Salvar Pedido / Agendamento</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
-</div>
 
     <script>
         function abrirModal(id) { document.getElementById(id).classList.remove('hidden'); }
@@ -306,9 +384,36 @@
 
         document.querySelectorAll('.calc-input').forEach(input => { input.addEventListener('input', calcularPrecoFiscal); });
 
+        function carregarCustoProduto(select) {
+            const selectedOption = select.options[select.selectedIndex];
+            const custo = selectedOption.getAttribute('data-custo');
+            if (custo) {
+                document.getElementById('calc_custo').value = parseFloat(custo).toFixed(2);
+                calcularPrecoFiscal();
+            }
+        }
+
+        function preencherCustoPedido(select) {
+            const selectedOption = select.options[select.selectedIndex];
+            const custo = selectedOption.getAttribute('data-custo');
+            if (custo) {
+                document.getElementById('custoUnitarioPedido').value = parseFloat(custo).toFixed(2);
+            }
+        }
+
         const monthYear = document.getElementById('monthYear');
         const calendarDays = document.getElementById('calendarDays');
         let currentDate = new Date();
+
+        const agendamentosSalvos = [
+            {% for ag in agendamentos %}
+                {
+                    data: "{{ ag.data_agendamento|date:'Y-m-d' }}",
+                    fornecedor: "{{ ag.fornecedor.nome|escapejs }}",
+                    horario: "{{ ag.horario|time:'H:i' }}"
+                },
+            {% endfor %}
+        ];
 
         function abrirAgendamento(dia) {
             const mesFormatado = (currentDate.getMonth() + 1).toString().padStart(2, '0');
@@ -326,32 +431,46 @@
             monthYear.innerText = `${monthNames[month]} ${year}`;
             const firstDayIndex = new Date(year, month, 1).getDay();
             const lastDay = new Date(year, month + 1, 0).getDate();
-            for (let i = 0; i < firstDayIndex; i++) { const emptyDiv = document.createElement('div'); emptyDiv.classList.add('calendar-day', 'empty'); calendarDays.appendChild(emptyDiv); }
+
+            for (let i = 0; i < firstDayIndex; i++) { 
+                const emptyDiv = document.createElement('div'); 
+                emptyDiv.classList.add('calendar-day', 'empty'); 
+                calendarDays.appendChild(emptyDiv); 
+            }
+
             const today = new Date();
             for (let i = 1; i <= lastDay; i++) {
-                const dayDiv = document.createElement('div'); dayDiv.classList.add('calendar-day');
-                if (i === today.getDate() && month === today.getMonth() && year === today.getFullYear()) { dayDiv.classList.add('today'); }
-                dayDiv.innerHTML = `<span class="calendar-date">${i}</span>`;
+                const dayDiv = document.createElement('div'); 
+                dayDiv.classList.add('calendar-day');
+
+                if (i === today.getDate() && month === today.getMonth() && year === today.getFullYear()) { 
+                    dayDiv.classList.add('today'); 
+                }
+
+                const mesStr = (month + 1).toString().padStart(2, '0');
+                const diaStr = i.toString().padStart(2, '0');
+                const dataAtualStr = `${year}-${mesStr}-${diaStr}`;
+                const eventosDoDia = agendamentosSalvos.filter(ag => ag.data === dataAtualStr);
+
+                if (eventosDoDia.length > 0) {
+                    dayDiv.style.backgroundColor = '#dbeafe';
+                    dayDiv.style.borderColor = '#2563eb';
+                    dayDiv.title = eventosDoDia.map(e => `${e.horario} - ${e.fornecedor}`).join('\n');
+                    dayDiv.innerHTML = `<span class="calendar-date" style="font-weight: bold; color: #1d4ed8;">${i}</span>
+                                        <span style="display: block; font-size: 0.7rem; color: #1e40af; margin-top: 2px;">${eventosDoDia.length} pedido(s)</span>`;
+                } else {
+                    dayDiv.innerHTML = `<span class="calendar-date">${i}</span>`;
+                }
+
                 dayDiv.onclick = function() { abrirAgendamento(i); };
                 calendarDays.appendChild(dayDiv);
-            }
-        }
-
-        function carregarCustoProduto(select) {
-            const selectedOption = select.options[select.selectedIndex];
-            const custo = selectedOption.getAttribute('data-custo');
-            if (custo) {
-                document.getElementById('calc_custo').value = parseFloat(custo).toFixed(2);
-                calcularPrecoFiscal(); // Recarrega o cálculo tributário automaticamente
             }
         }
 
         document.getElementById('prevMonth').addEventListener('click', () => { currentDate.setMonth(currentDate.getMonth() - 1); renderCalendar(); });
         document.getElementById('nextMonth').addEventListener('click', () => { currentDate.setMonth(currentDate.getMonth() + 1); renderCalendar(); });
         renderCalendar();
-    </script>
-    
-    <script>
+
         document.querySelectorAll('.btn').forEach(button => {
             button.addEventListener('pointerdown', () => {
                 if (navigator.vibrate) {
@@ -359,61 +478,6 @@
                 }
             });
         });
-        // Lista de agendamentos vindos do backend
-const agendamentosSalvos = [
-    {% for ag in agendamentos %}
-        {
-            data: "{{ ag.data_agendamento|date:'Y-m-d' }}",
-            fornecedor: "{{ ag.fornecedor.nome|escapejs }}",
-            horario: "{{ ag.horario|time:'H:i' }}"
-        },
-    {% endfor %}
-];
-
-function renderCalendar() {
-    calendarDays.innerHTML = '';
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
-    const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-    monthYear.innerText = `${monthNames[month]} ${year}`;
-    const firstDayIndex = new Date(year, month, 1).getDay();
-    const lastDay = new Date(year, month + 1, 0).getDate();
-
-    for (let i = 0; i < firstDayIndex; i++) { 
-        const emptyDiv = document.createElement('div'); 
-        emptyDiv.classList.add('calendar-day', 'empty'); 
-        calendarDays.appendChild(emptyDiv); 
-    }
-
-    const today = new Date();
-    for (let i = 1; i <= lastDay; i++) {
-        const dayDiv = document.createElement('div'); 
-        dayDiv.classList.add('calendar-day');
-
-        if (i === today.getDate() && month === today.getMonth() && year === today.getFullYear()) { 
-            dayDiv.classList.add('today'); 
-        }
-
-        // Verifica se há agendamento neste dia (YYYY-MM-DD)
-        const mesStr = (month + 1).toString().padStart(2, '0');
-        const diaStr = i.toString().padStart(2, '0');
-        const dataAtualStr = `${year}-${mesStr}-${diaStr}`;
-        const eventosDoDia = agendamentosSalvos.filter(ag => ag.data === dataAtualStr);
-
-        if (eventosDoDia.length > 0) {
-            dayDiv.style.backgroundColor = '#dbeafe';
-            dayDiv.style.borderColor = '#2563eb';
-            dayDiv.title = eventosDoDia.map(e => `${e.horario} - ${e.fornecedor}`).join('\n');
-            dayDiv.innerHTML = `<span class="calendar-date" style="font-weight: bold; color: #1d4ed8;">${i}</span>
-                                <span style="display: block; font-size: 0.7rem; color: #1e40af; margin-top: 2px;">${eventosDoDia.length} pedido(s)</span>`;
-        } else {
-            dayDiv.innerHTML = `<span class="calendar-date">${i}</span>`;
-        }
-
-        dayDiv.onclick = function() { abrirAgendamento(i); };
-        calendarDays.appendChild(dayDiv);
-    }
-}
     </script>
 </body>
 </html>

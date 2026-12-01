@@ -81,13 +81,21 @@ class ItemVenda(models.Model):
 
 class AgendamentoPedido(models.Model):
     fornecedor = models.ForeignKey(Fornecedor, on_delete=models.CASCADE, related_name='agendamentos')
+    produto = models.ForeignKey(Produto, on_delete=models.SET_NULL, null=True, blank=True, related_name='pedidos_compra')
+    quantidade_solicitada = models.PositiveIntegerField(default=1)
+    custo_unitario = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    prazo_entrega = models.DateField(null=True, blank=True)
     data_agendamento = models.DateField()
     horario = models.TimeField()
     observacoes = models.TextField(blank=True, null=True)
 
     class Meta:
         db_table = 'agendamentos_pedidos'
-        ordering = ['data_agendamento', 'horario']  # O ordering fica correto aqui na Agenda!
+        ordering = ['data_agendamento', 'horario']
+
+    @property
+    def custo_total(self):
+        return (self.custo_unitario or 0) * (self.quantidade_solicitada or 0)
 
     def __str__(self):
         return f"{self.fornecedor.nome} - {self.data_agendamento} às {self.horario}"
