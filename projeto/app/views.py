@@ -245,6 +245,21 @@ def consultar_item_view(request, produto_id=None):
 
 
 @permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
+def consultar_estoque(request):
+    produtos = list(Produto.objects.select_related("fornecedor").all())
+
+    for produto in produtos:
+        produto.sobrecarga = (
+            produto.estoque_maximo is not None
+            and produto.quantidade > produto.estoque_maximo
+        )
+
+    return render(request, "estoque/consulta_estoque.html", {
+        "produtos": produtos,
+    })
+
+
+@permissao_requerida(acesso_estoque, "Acesso restrito ao setor de Estoque.")
 def detalhes_item_view(request, produto_id=None):
     return consultar_item_view(request, produto_id=produto_id)
 
@@ -560,6 +575,18 @@ def relatorio_vendas_view(request):
 def painel_compras_view(request):
     if request.method == 'POST':
         if 'nome_produto' in request.POST:
+            estoque_max_raw = request.POST.get('estoque_maximo', '').strip()
+            estoque_maximo_val = None
+            if estoque_max_raw != '':
+                try:
+                    estoque_maximo_val = int(estoque_max_raw)
+                    if estoque_maximo_val < 0:
+                        messages.error(request, 'O estoque máximo não pode ser negativo.')
+                        return redirect('app:painel')
+                except ValueError:
+                    messages.error(request, 'Valor inválido para o estoque máximo.')
+                    return redirect('app:painel')
+
             dados_produto = {
                 'nome': request.POST.get('nome_produto'),
                 'fornecedor': request.POST.get('fornecedor_id'),
@@ -567,7 +594,7 @@ def painel_compras_view(request):
                 'codigo_barras': request.POST.get('codigo_barras'),
                 'preco_custo': request.POST.get('preco_custo'),
                 'quantidade': request.POST.get('quantidade'),
-                'estoque_maximo': request.POST.get('estoque_maximo')
+                'estoque_maximo': estoque_maximo_val,
             }
             form_produto = ProdutoCadastro(dados_produto, request.FILES)
             if form_produto.is_valid():
