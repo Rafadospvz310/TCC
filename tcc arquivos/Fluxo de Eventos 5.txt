@@ -1,0 +1,407 @@
+FLUXO DE EVENTOS 5
+
+==== ESTOQUE ====
+
+CU01 – FAZER LOGIN
+
+Fluxo Principal:
+1. O Usuário acessa a opção "Login".
+2. O Sistema exibe os campos de e-mail e senha.
+3. O Usuário informa suas credenciais.
+4. O Sistema valida os dados.
+5. O Sistema libera o acesso às funcionalidades permitidas ao perfil do Usuário.
+
+Fluxo Alternativo A1 – Recuperar senha:
+1. No passo 2, o Usuário seleciona "Esqueci minha senha".
+2. O Sistema solicita o e-mail cadastrado.
+3. O Usuário informa o e-mail.
+4. O Sistema verifica o cadastro e inicia o procedimento de recuperação de senha.
+5. O Usuário segue as instruções recebidas para cadastrar uma nova senha.
+6. O Sistema valida e atualiza a senha.
+7. O Usuário retorna à tela de Login.
+
+Fluxo de Exceção E1:
+1. No passo 4 do Fluxo Principal, as credenciais são inválidas.
+2. O Sistema informa que os dados não são válidos.
+3. O Usuário retorna ao passo 2 do Fluxo Principal para tentar novamente.
+
+CU02 – CONSULTAR ESTOQUE
+
+Fluxo Principal:
+1. O Gerente acessa a opção de consulta de estoque.
+2. O Sistema exibe uma tabela com os itens cadastrados.
+3. O Sistema apresenta a quantidade disponível de cada item.
+4. O Sistema indica os itens que estão abaixo do estoque mínimo ou acima do estoque máximo definido.
+
+Fluxo Alternativo A1 – Estoque baixo:
+1. No passo 4, o Sistema identifica um item cuja quantidade atingiu ou ficou abaixo do mínimo definido.
+2. O Sistema emite um alerta visual de estoque baixo.
+
+Fluxo Alternativo A2 – Sobrecarga de estoque:
+1. No passo 4, o Sistema identifica um item cuja quantidade ultrapassou o máximo definido.
+2. O Sistema emite o aviso visual de sobrecarga de item.
+
+CU03 – CONTROLAR ESTOQUE
+
+Fluxo Principal:
+1. O Usuário acessa a opção de controle de estoque.
+2. O Sistema exibe os itens disponíveis.
+3. O Usuário seleciona o item que deseja movimentar.
+4. O Usuário escolhe entre adicionar ou retirar uma quantidade.
+5. O Usuário informa a quantidade da movimentação.
+6. O Usuário confirma a operação.
+7. O Sistema atualiza a quantidade do item no estoque.
+8. O Sistema registra a movimentação, identificando o usuário, a data e a hora da operação.
+
+Fluxo de Exceção E1:
+1. No passo 6, o Usuário tenta retirar uma quantidade maior do que a disponível.
+2. O Sistema informa que a quantidade solicitada não está disponível.
+3. O Sistema não realiza a movimentação.
+4. O Usuário retorna ao passo 5 do Fluxo Principal.
+
+CU04 – CONSULTAR NOTAS LIBERADAS
+
+Fluxo Principal:
+1. O Gerente acessa a opção de consulta de notas liberadas.
+2. O Sistema busca as notas fiscais liberadas.
+3. O Sistema apresenta as notas disponíveis para consulta.
+
+Fluxo de Exceção E1:
+1. No passo 2, o Sistema não encontra notas liberadas.
+2. O Sistema informa que não existem notas disponíveis.
+3. O Usuário retorna ao passo 1 do Fluxo Principal.
+
+CU05 – EMITIR ETIQUETAS
+
+Fluxo Principal:
+1. O Gerente acessa a opção de emissão de etiquetas.
+2. O Sistema apresenta os produtos cadastrados.
+3. O Gerente seleciona o produto desejado.
+4. O Sistema gera a etiqueta com as informações do produto e sua quantidade disponível em estoque.
+5. O Sistema disponibiliza a etiqueta para impressão.
+
+==== VENDAS ====
+
+CU06 – CADASTRAR OPERADOR
+
+Fluxo Principal:
+1. O Administrador acessa a opção de cadastro de operadores.
+2. O Sistema apresenta os campos necessários para o cadastro.
+3. O Administrador informa os dados do novo operador e seu perfil.
+4. O Administrador confirma o cadastro.
+5. O Sistema registra o operador.
+6. O Sistema mantém credenciais individuais para o usuário cadastrado.
+
+Fluxo de Exceção E1:
+1. No passo 4, o Sistema identifica dados obrigatórios inválidos ou não preenchidos.
+2. O Sistema informa quais dados precisam ser corrigidos.
+3. O Administrador retorna ao passo 3 do Fluxo Principal.
+
+CU07 – CONSULTAR PRODUTOS
+
+Fluxo Principal:
+1. O Operador de Vendas acessa a opção de consulta de produtos.
+2. O Operador informa o nome ou identifica o produto que deseja consultar.
+3. O Sistema pesquisa o produto na base de dados.
+4. O Sistema apresenta as informações do produto e sua quantidade disponível em estoque.
+
+Fluxo de Exceção E1:
+1. No passo 3, o Sistema não encontra o produto pesquisado.
+2. O Sistema informa que o produto não foi encontrado.
+3. O Operador retorna ao passo 2 do Fluxo Principal.
+
+CU08 – EMITIR PEDIDO
+
+Fluxo Principal:
+1. O Operador de Vendas inicia a emissão de um pedido.
+2. O Operador pesquisa e seleciona os produtos desejados.
+3. O Operador informa as quantidades dos itens.
+4. O Sistema registra os itens no pedido.
+5. O Operador finaliza o pedido.
+6. O Sistema encaminha o pedido para a etapa de validação do envio.
+
+CU09 – CLASSIFICAR TIPO DE PEDIDO
+
+Fluxo Principal:
+1. O Operador de Vendas inicia ou acessa um pedido.
+2. O Sistema disponibiliza a classificação do tipo de pedido.
+3. O Operador seleciona o tipo correspondente.
+4. O Sistema registra a classificação no pedido.
+
+CU10 – VALIDAR ENVIO DO PEDIDO
+
+Fluxo Principal:
+1. O Operador de Vendas solicita a finalização do pedido.
+2. O Sistema solicita a confirmação de identidade por meio da senha do Operador.
+3. O Operador informa sua senha.
+4. O Sistema valida a senha.
+5. O Sistema autoriza o envio do pedido ao caixa.
+
+Fluxo de Exceção E1:
+1. No passo 4, o Sistema identifica uma senha inválida.
+2. O Sistema registra a tentativa e informa que a senha está incorreta.
+3. O Operador pode tentar informar a senha novamente.
+4. Após três tentativas consecutivas sem sucesso, o Sistema bloqueia o usuário e informa o bloqueio.
+5. O envio do pedido não é autorizado.
+
+==== CAIXA ====
+
+CU11 – ABRIR CAIXA
+
+Fluxo Principal:
+1. O Operador de Caixa solicita a abertura do caixa.
+2. O Sistema recupera o saldo de troco anterior, quando disponível.
+3. O Sistema apresenta o valor para conferência.
+4. O Operador confirma o valor.
+5. O Sistema registra a abertura do caixa.
+
+Fluxo de Exceção E1:
+1. No passo 5, o Sistema identifica que já existe um caixa aberto.
+2. O Sistema informa que não é possível abrir outro caixa.
+3. O processo é encerrado sem realizar uma nova abertura.
+
+Fluxo de Exceção E2:
+1. No passo 5, o Sistema identifica que o turno anterior ainda não foi encerrado.
+2. O Sistema informa a pendência.
+3. O processo é encerrado sem realizar a abertura.
+
+CU12 – CONSULTAR FECHAMENTO DE CAIXA
+
+Fluxo Principal:
+1. O Operador de Caixa acessa a opção de consulta de fechamento.
+2. O Operador informa o período desejado.
+3. O Sistema consulta os registros do caixa no período.
+4. O Sistema apresenta as informações disponíveis para conferência, incluindo os valores e as movimentações registradas.
+
+CU13 – REGISTRAR PAGAMENTO
+
+Fluxo Principal:
+1. O Operador de Caixa acessa o pedido encaminhado para o caixa.
+2. O Sistema apresenta os produtos e o valor total do pedido.
+3. O Operador seleciona a forma de pagamento disponível.
+4. O Sistema apresenta as formas cadastradas: PIX, cartão de débito, cartão de crédito e dinheiro.
+5. O Operador seleciona a forma de pagamento.
+6. O Operador informa se o pagamento será à vista ou parcelado, conforme a forma escolhida.
+7. Caso seja cartão de crédito parcelado, o Operador informa a quantidade de parcelas.
+8. O Sistema considera o limite de parcelas sem juros configurado.
+9. O Sistema registra a forma e a condição de pagamento.
+
+Fluxo Alternativo A1 – Pagamento parcelado:
+1. No passo 6, o Operador seleciona a opção parcelada.
+2. O Sistema solicita a quantidade de parcelas.
+3. O Operador informa a quantidade.
+4. O Sistema registra a quantidade de parcelas informada.
+
+CU14 – EMITIR NOTAS FISCAIS
+
+Fluxo Principal:
+1. O Sistema identifica que o pagamento foi confirmado.
+2. O Sistema gera a nota fiscal referente à venda.
+3. O Sistema disponibiliza ou envia a nota fiscal ao cliente, conforme o procedimento do sistema.
+4. O Sistema mantém os dados fiscais exigidos para a emissão.
+
+Fluxo de Exceção E1:
+1. Durante o passo 2 ou 3, ocorre uma falha na comunicação com o serviço externo necessário à emissão ou ao envio.
+2. O Sistema informa que não foi possível concluir a operação.
+3. O Sistema registra a falha para permitir nova tentativa, sem indicar a emissão como concluída.
+
+CU15 – CONFERIR PRODUTOS DO PEDIDO
+
+Fluxo Principal:
+1. O Operador de Caixa acessa o pedido encaminhado.
+2. O Sistema exibe a lista detalhada dos produtos.
+3. O Sistema apresenta, para cada item, código, descrição, quantidade e valor unitário.
+4. O Operador realiza a conferência física dos itens.
+5. O Operador confirma a conferência no Sistema.
+6. O Sistema registra a confirmação.
+7. O Sistema permite que o Operador prossiga para o registro do pagamento.
+
+Fluxo de Exceção E1:
+1. No passo 4, o Operador identifica divergência entre os produtos físicos e o pedido.
+2. O Operador interrompe a conferência.
+3. O Sistema mantém o pedido sem confirmação de conferência.
+4. O Operador deve resolver a divergência antes de prosseguir para o pagamento.
+
+CU16 – CANCELAR VENDAS
+
+Fluxo Principal:
+1. O Operador de Caixa seleciona a venda que deseja cancelar.
+2. O Operador solicita o cancelamento.
+3. O Sistema identifica a venda selecionada.
+4. O Sistema realiza o cancelamento da venda.
+5. O Sistema atualiza o estoque, devolvendo a quantidade correspondente dos itens cancelados.
+6. O Sistema registra a operação de cancelamento.
+
+CU17 – REALIZAR FECHAMENTO CEGO
+
+Fluxo Principal:
+1. O Operador de Caixa acessa a opção de fechamento cego.
+2. O Operador informa o valor contado fisicamente no caixa.
+3. O Sistema compara o valor informado com o saldo esperado.
+4. O Sistema calcula a diferença entre os valores.
+5. O Sistema apresenta o resultado, indicando sobra ou falta.
+6. O Sistema envia um alerta ao Gerente com o resultado do fechamento.
+
+CU18 – GERAR RELATÓRIO DO DIA ANTERIOR
+
+Fluxo Principal:
+1. O Operador de Caixa acessa a opção de relatório do dia anterior.
+2. O Sistema consulta as transações registradas no caixa no dia anterior.
+3. O Sistema gera o relatório.
+4. O Sistema apresenta a quantidade de itens vendidos e o valor final das vendas.
+
+CU19 – EMITIR ESPELHO DE NOTA FISCAL
+
+Fluxo Principal:
+1. O Operador de Caixa acessa a opção de emissão de espelho de nota fiscal.
+2. O Sistema recupera os dados da venda efetuada.
+3. O Sistema gera o espelho da nota fiscal com os dados fiscais necessários, incluindo nome do estabelecimento, razão social, CPF ou CNPJ, endereço completo e inscrição estadual, quando aplicável.
+4. O Sistema disponibiliza o espelho da nota fiscal.
+
+CU20 – EMITIR NOTA INTERNA DE RETIRADA
+
+Fluxo Principal:
+1. Após a venda, o Sistema identifica os itens vendidos que precisam ser retirados do estoque.
+2. O Sistema gera a nota interna de retirada do pedido.
+3. O Sistema inclui nome do item, tipo, código e preço.
+4. O Sistema disponibiliza o registro da retirada.
+
+==== COMPRAS ====
+
+CU21 – GERENCIAR AGENDA DE FORNECEDORES
+
+Fluxo Principal:
+1. O Comprador acessa a agenda de fornecedores.
+2. O Sistema apresenta os fornecedores cadastrados.
+3. O Sistema exibe o nome de cada empresa e os itens fornecidos.
+4. O Comprador consulta as informações necessárias para planejar as compras.
+
+CU22 – GERAR COTAÇÃO
+
+Fluxo Principal:
+1. O Comprador acessa a opção de geração de cotação.
+2. O Comprador seleciona os itens que deseja cotar.
+3. O Comprador informa as quantidades necessárias.
+4. O Sistema monta a cotação.
+5. O Comprador confirma a cotação.
+6. O Sistema registra a cotação e disponibiliza o envio aos fornecedores.
+
+CU23 – REGISTRAR NEGOCIAÇÃO
+
+Fluxo Principal:
+1. O Comprador acessa uma cotação ou proposta recebida.
+2. O Sistema apresenta os dados da proposta.
+3. O Comprador analisa e registra as condições negociadas, como preço, quantidade e prazo.
+4. O Sistema salva as alterações da negociação.
+
+CU24 – GERAR PEDIDO DE COMPRA
+
+Fluxo Principal:
+1. O Comprador seleciona a cotação que será convertida em pedido.
+2. O Sistema recupera as informações da cotação.
+3. O Sistema gera o pedido de compra.
+4. O Sistema grava permanentemente o pedido.
+5. O Sistema bloqueia alterações no pedido gerado.
+6. O Sistema mantém o histórico das versões.
+7. O Sistema disponibiliza as informações do pedido para consulta e geração de relatório.
+
+CU25 – REGISTRAR PRAZO DE ENTREGA
+
+Fluxo Principal:
+1. O Comprador acessa o pedido de compra.
+2. O Sistema solicita o prazo previsto para entrega.
+3. O Comprador informa ou registra o prazo de entrega.
+4. O Sistema salva o prazo associado ao pedido.
+5. O Sistema disponibiliza a informação para acompanhamento.
+
+CU26 – COMPARAR NOTA E PEDIDO
+
+Fluxo Principal:
+1. O Comprador acessa a opção de comparação de nota e pedido após o recebimento da nota fiscal.
+2. O Sistema recupera os dados do pedido de compra.
+3. O Sistema compara os produtos e as informações da nota fiscal com o pedido.
+4. O Sistema verifica quantidades, valores e condições.
+5. O Sistema apresenta as divergências identificadas, quando houver.
+
+Fluxo Alternativo A1 – Não há divergências:
+1. No passo 5, o Sistema não identifica diferenças entre a nota fiscal e o pedido.
+2. O Sistema informa que os dados conferidos correspondem ao pedido.
+
+CU27 – APURAR CUSTO DE ENTRADA
+
+Fluxo Principal:
+1. O Comprador acessa os dados da compra conferida.
+2. O Sistema recupera os valores e as informações fiscais da compra.
+3. O Sistema aplica os cálculos de impostos configurados.
+4. O Sistema apura o custo de entrada dos produtos.
+5. O Sistema disponibiliza o custo calculado para a formação do preço de venda.
+
+Fluxo Alternativo A1 – Consulta externa de impostos indisponível:
+1. Durante o passo 3, o Sistema não consegue obter informações de uma API externa.
+2. O Sistema utiliza as alíquotas cadastradas manualmente.
+3. O Sistema prossegue com o cálculo do custo de entrada.
+
+CU28 – FORMAR PREÇO DE VENDA
+
+Fluxo Principal:
+1. O Sistema apresenta o custo atualizado do produto.
+2. O Comprador realiza a definição do markup.
+3. O Sistema recalcula o preço de venda com base no custo e no markup informado.
+4. O Comprador analisa o preço calculado.
+5. O Comprador confirma o novo preço.
+6. O Sistema registra e ativa o preço de venda.
+
+CU29 – CADASTRAR FORNECEDOR
+
+Fluxo Principal:
+1. O Comprador acessa a opção de cadastro de fornecedor.
+2. O Sistema apresenta os campos de cadastro.
+3. O Comprador informa os dados do fornecedor e os itens fornecidos.
+4. O Comprador confirma o cadastro.
+5. O Sistema registra o fornecedor e suas informações.
+
+CU30 – GERAR RELATÓRIO DE PEDIDO
+
+Fluxo Principal:
+1. O Comprador seleciona o pedido de compra que deseja consultar.
+2. O Sistema recupera os dados do pedido.
+3. O Sistema gera o relatório.
+4. O Sistema apresenta a quantidade de produtos, os custos e o prazo de entrega, quando informado.
+
+CU31 – REGISTRAR ENTRADA DE ITENS
+
+Fluxo Principal:
+1. O Comprador acessa a opção de registro de entrada de itens após a conferência da nota fiscal.
+2. O Sistema apresenta os campos necessários para registrar os produtos.
+3. O Comprador informa o código do item, nome, tipo e marca.
+4. O Comprador confirma o registro.
+5. O Sistema registra a entrada dos produtos.
+6. O Sistema atualiza as informações correspondentes no estoque.
+
+CU32 – CONFIGURAR IMPOSTOS
+
+Fluxo Principal:
+1. O Comprador acessa a opção de configuração de impostos.
+2. O Sistema apresenta as regras e tabelas tributárias cadastradas.
+3. O Comprador configura ou atualiza as alíquotas aplicáveis aos itens.
+4. O Comprador confirma as alterações.
+5. O Sistema registra as configurações para utilização nos cálculos de custo e preço.
+
+CU33 – ALTERAR PREÇOS DOS PRODUTOS
+
+Fluxo Principal:
+1. O Comprador acessa a opção de alteração de preços.
+2. O Sistema apresenta os produtos cadastrados e seus preços atuais.
+3. O Comprador seleciona o produto que deseja alterar.
+4. O Comprador informa o novo preço.
+5. O Comprador confirma a alteração.
+6. O Sistema registra e atualiza o preço do produto.
+
+CU34 – RESPONDER COTAÇÃO
+
+Fluxo Principal:
+1. O Fornecedor recebe uma cotação enviada pelo Comprador.
+2. O Fornecedor consulta os itens e as quantidades solicitadas.
+3. O Fornecedor informa sua proposta ou resposta à cotação.
+4. O Fornecedor envia a resposta.
+5. O Sistema registra a resposta para consulta pelo Comprador.
