@@ -16,8 +16,11 @@
                 <li><a href="{% url 'app:etiquetas' %}">Gerar Etiquetas</a></li>
             {% endif %}
         </ul>
-        <div style="margin-top: auto;">
-            <a href="{% url 'app:logout' %}" class="btn btn-warning btn-block" style="text-align: center;">Sair do Sistema</a>
+        <div style="margin-top: auto; display: flex; gap: 8px; align-items: center;">
+            {% if user.is_authenticated and user.role == 'ADMINISTRADOR' or user.is_superuser %}
+                <a href="{% url 'app:dashboard' %}" class="btn btn-primary" style="flex: 1; text-align: center;">Painel de Controle</a>
+            {% endif %}
+            <a href="{% url 'app:logout' %}" class="btn btn-warning" style="flex: 1; text-align: center;">Sair do Sistema</a>
         </div>
     </nav>
 

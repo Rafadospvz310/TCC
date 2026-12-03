@@ -17,7 +17,24 @@ from .models import Fornecedor, Produto, Categoria, Cliente, Venda, ItemVenda, A
 Usuario = get_user_model()
 
 
-def permissao_requerida(teste_func, mensagem="Você não tem permissão para acessar esta página.", redirecionar_para="app:dashboard"):
+def rota_inicial_usuario(user):
+    if not user or not user.is_authenticated:
+        return 'app:index'
+    role = getattr(user, 'role', '')
+    if role == 'ADMINISTRADOR' or getattr(user, 'is_superuser', False):
+        return 'app:dashboard'
+    if role == 'ESTOQUE':
+        return 'app:controle'
+    if role in ('VENDEDOR', 'VENDAS'):
+        return 'app:nova'
+    if role == 'CAIXA':
+        return 'app:caixa'
+    if role == 'COMPRAS':
+        return 'app:painel'
+    return 'app:index'
+
+
+def permissao_requerida(teste_func, mensagem="Você não tem permissão para acessar esta página.", redirecionar_para=None):
     def decorator(view_func):
         @wraps(view_func)
         def _wrapped_view(request, *args, **kwargs):
@@ -27,7 +44,8 @@ def permissao_requerida(teste_func, mensagem="Você não tem permissão para ace
 
             if not teste_func(request.user):
                 messages.error(request, mensagem)
-                return redirect(redirecionar_para)
+                destino = redirecionar_para or rota_inicial_usuario(request.user)
+                return redirect(destino)
 
             return view_func(request, *args, **kwargs)
         return _wrapped_view
@@ -52,7 +70,7 @@ def acesso_compras(user):
 
 def login_view(request):
     if request.user.is_authenticated:
-        return redirect('app:dashboard')
+        return redirect(rota_inicial_usuario(request.user))
 
     if request.method == 'POST':
         email = request.POST.get('email')
@@ -62,7 +80,7 @@ def login_view(request):
 
         if user is not None:
             login(request, user)
-            return redirect('app:dashboard')
+            return redirect(rota_inicial_usuario(user))
         else:
             messages.error(request, 'E-mail ou senha inválidos.')
 
@@ -124,7 +142,11 @@ def deletar_usuario_view(request, id=None):
     return render(request, 'confirmar_delecao.html')
 
 
-@login_required
+def acesso_admin(user):
+    return user.is_authenticated and (getattr(user, 'role', '') == 'ADMINISTRADOR' or getattr(user, 'is_superuser', False))
+
+
+@permissao_requerida(acesso_admin, "Acesso restrito ao painel administrativo.")
 def dashboard_admin_view(request):
     if request.method == 'POST' and 'novo_orcamento' in request.POST:
         try:
@@ -316,21 +338,158 @@ def gerar_etiquetas_view(request):
 
 @permissao_requerida(acesso_vendas, "Acesso restrito aos Vendedores.")
 def nova_venda_view(request):
+    if request.method == 'POST':
+        itens_raw = request.POST.getlist('produtos_carrinho')
+        metodo_pagamento = request.POST.get('metodo_pagamento', '').strip()
+
+        if not itens_raw:
+            messages.error(request, 'Adicione ao menos um item ao carrinho antes de finalizar.')
+            return redirect('app:nova')
+
+        if not metodo_pagamento:
+            messages.error(request, 'Selecione a forma de pagamento.')
+            return redirect('app:nova')
+
+        itens_validados = []
+        total_venda = Decimal('0.00')
+
+        for entrada in itens_raw:
+            partes = entrada.split('|')
+            if len(partes) < 2:
+                continue
+            try:
+                prod_id = int(partes[0])
+                qtd = int(partes[1])
+            except ValueError:
+                continue
+
+            if qtd <= 0:
+                continue
+
+            produto_obj = Produto.objects.filter(id=prod_id).first()
+            if not produto_obj:
+                messages.error(request, f'Produto #{prod_id} não encontrado.')
+                return redirect('app:nova')
+
+            if produto_obj.quantidade < qtd:
+                messages.error(
+                    request,
+                    f'Estoque insuficiente para "{produto_obj.nome}". Disponível: {produto_obj.quantidade} un.'
+                )
+                return redirect('app:nova')
+
+            preco_unit = Decimal(str(produto_obj.preco_venda or produto_obj.preco_custo or 0))
+            subtotal = preco_unit * qtd
+            total_venda += subtotal
+            itens_validados.append({
+                'produto': produto_obj,
+                'quantidade': qtd,
+                'preco_unit': preco_unit,
+                'subtotal': subtotal,
+            })
+
+        if not itens_validados:
+            messages.error(request, 'Nenhum item válido informado na venda.')
+            return redirect('app:nova')
+
+        itens_carrinho_caixa = []
+        itens_nota = []
+        for item in itens_validados:
+            prod = item['produto']
+            qtd = item['quantidade']
+            preco_unit = item['preco_unit']
+            subtotal = item['subtotal']
+
+            itens_carrinho_caixa.append({
+                'produto_id': prod.id,
+                'nome': prod.nome,
+                'preco': float(preco_unit),
+                'quantidade': qtd,
+                'subtotal': float(subtotal),
+            })
+
+            itens_nota.append({
+                'nome': prod.nome,
+                'tipo': getattr(prod, 'categoria', None) or 'Geral',
+                'codigo': prod.codigo_barras or f'#{prod.id}',
+                'preco': float(preco_unit),
+                'quantidade': qtd,
+                'subtotal': float(subtotal),
+            })
+
+        fila_caixa = request.session.get('vendas_pendentes_caixa', [])
+        numero_pedido = len(fila_caixa) + 1
+        data_hora = timezone.localtime(timezone.now()).strftime('%d/%m/%Y %H:%M')
+        nome_vendedor = request.user.first_name or request.user.username
+
+        fila_caixa.append({
+            'pedido_id': numero_pedido,
+            'data': data_hora,
+            'vendedor': nome_vendedor,
+            'metodo_pagamento': metodo_pagamento.lower(),
+            'total': float(total_venda),
+            'itens': itens_carrinho_caixa,
+        })
+        request.session['vendas_pendentes_caixa'] = fila_caixa
+
+        # Carrega também no carrinho atual do caixa para conclusão imediata
+        request.session['carrinho'] = itens_carrinho_caixa
+        ultimo = itens_carrinho_caixa[-1]
+        request.session['ultimo_item_nome'] = ultimo['nome']
+        request.session['ultimo_item_preco'] = ultimo['preco']
+        request.session['venda_vendedor_pendente'] = {
+            'pedido_id': numero_pedido,
+            'data': data_hora,
+            'vendedor': nome_vendedor,
+            'metodo_pagamento': metodo_pagamento.lower(),
+        }
+
+        # RF09: Nota interna de retirada dos itens após a venda
+        request.session['nota_interna_retirada'] = {
+            'venda_id': f'PED-{numero_pedido}',
+            'data': data_hora,
+            'vendedor': nome_vendedor,
+            'forma_pagamento': metodo_pagamento.upper(),
+            'total': float(total_venda),
+            'itens': itens_nota,
+        }
+
+        messages.success(
+            request,
+            f'Pedido #{numero_pedido} enviado ao Caixa para conclusão! Nota interna gerada.'
+        )
+        return redirect('app:nova')
+
     busca_produto = request.GET.get('busca_produto', '').strip()
     produto = None
+    produtos_encontrados = Produto.objects.none()
 
     if busca_produto:
         if busca_produto.isdigit():
-            produto = Produto.objects.filter(
-                Q(id=busca_produto) | Q(codigo_barras=busca_produto)
-            ).first()
+            qs_encontrados = Produto.objects.filter(
+                Q(id=busca_produto) | Q(codigo_barras=busca_produto) | Q(nome__icontains=busca_produto)
+            ).order_by('nome')
+        else:
+            qs_encontrados = Produto.objects.filter(
+                Q(nome__icontains=busca_produto) | Q(codigo_barras__icontains=busca_produto)
+            ).order_by('nome')
 
-        if not produto:
-            produto = Produto.objects.filter(nome__icontains=busca_produto).first()
+        produtos_encontrados = list(qs_encontrados)
+        for p in produtos_encontrados:
+            p.preco_exibicao = (
+                p.preco_venda
+                if (p.preco_venda is not None and p.preco_venda > 0)
+                else (p.preco_custo or Decimal('0.00'))
+            )
+        produto = produtos_encontrados[0] if produtos_encontrados else None
+
+    nota_interna = request.session.pop('nota_interna_retirada', None)
 
     context = {
         'produto': produto,
+        'produtos_encontrados': produtos_encontrados,
         'busca_digitada': busca_produto,
+        'nota_interna': nota_interna,
         'nome_usuario': request.user.first_name if request.user.is_authenticated else "Vendedor"
     }
     return render(request, 'vendas_vendedor.html', context)
@@ -338,10 +497,33 @@ def nova_venda_view(request):
 
 @permissao_requerida(acesso_caixa, "Acesso restrito ao Caixa (PDV).")
 def caixa_pdv_view(request):
+    if request.method == 'GET' and request.GET.get('carregar_pedido'):
+        try:
+            idx_pedido = int(request.GET.get('carregar_pedido')) - 1
+            fila = request.session.get('vendas_pendentes_caixa', [])
+            if 0 <= idx_pedido < len(fila):
+                pedido_sel = fila[idx_pedido]
+                request.session['carrinho'] = pedido_sel['itens']
+                if pedido_sel['itens']:
+                    request.session['ultimo_item_nome'] = pedido_sel['itens'][-1]['nome']
+                    request.session['ultimo_item_preco'] = pedido_sel['itens'][-1]['preco']
+                request.session['venda_vendedor_pendente'] = {
+                    'pedido_id': pedido_sel['pedido_id'],
+                    'data': pedido_sel['data'],
+                    'vendedor': pedido_sel['vendedor'],
+                    'metodo_pagamento': pedido_sel['metodo_pagamento'],
+                }
+                messages.info(request, f"Pedido #{pedido_sel['pedido_id']} do vendedor {pedido_sel['vendedor']} carregado no Caixa.")
+                return redirect('app:caixa')
+        except (ValueError, TypeError):
+            pass
+
     carrinho = request.session.get('carrinho', [])
     ultimo_item_nome = request.session.get('ultimo_item_nome', '---')
     ultimo_item_preco = request.session.get('ultimo_item_preco', 0.0)
     max_parcelas_sem_juros = int(request.session.get('max_parcelas_sem_juros', 12))
+    vendas_pendentes_caixa = request.session.get('vendas_pendentes_caixa', [])
+    venda_vendedor_pendente = request.session.get('venda_vendedor_pendente')
 
     emitente_padrao = request.session.get('emitente_nota', {
         'nome_local': 'Logaritmo Ferragens',
@@ -490,6 +672,12 @@ def caixa_pdv_view(request):
                         'emitente': emitente_padrao,
                     }
 
+                    pedido_atual = request.session.pop('venda_vendedor_pendente', None)
+                    if pedido_atual and 'vendas_pendentes_caixa' in request.session:
+                        request.session['vendas_pendentes_caixa'] = [
+                            p for p in request.session['vendas_pendentes_caixa']
+                            if p.get('pedido_id') != pedido_atual.get('pedido_id')
+                        ]
                     request.session['carrinho'] = []
                     request.session['ultimo_item_nome'] = '---'
                     request.session['ultimo_item_preco'] = 0.0
@@ -523,6 +711,8 @@ def caixa_pdv_view(request):
         'ultimo_item_preco': ultimo_item_preco,
         'nota_fiscal_venda': nota_fiscal_venda,
         'max_parcelas_sem_juros': max_parcelas_sem_juros,
+        'vendas_pendentes_caixa': vendas_pendentes_caixa,
+        'venda_vendedor_pendente': venda_vendedor_pendente,
         'nome_usuario': request.user.first_name or request.user.username,
     }
     return render(request, 'vendas_caixa.html', context)
